@@ -68,7 +68,7 @@ pub use body::{
     AppText, CanDriverError, CanDriverErrorExt, CanDriverHwSync, CanDriverStatistic, CanErrorFrame,
     CanErrorFrameExt, CanFdErrorFrame64, CanFdExtFrameData, CanFdMessage64, CanMessage,
     CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, Ethernet, EthernetFrame,
-    EventComment, Lin, ObjectBody, SUPPORTED_TYPES, SystemVariable,
+    EventComment, FlexRay, Lin, ObjectBody, SUPPORTED_TYPES, SystemVariable,
 };
 pub use body_bus::{
     AfdxBusStatistic, AfdxErrorEvent, AfdxFrame, AfdxStatistic, AfdxStatus, EthernetErrorEx,

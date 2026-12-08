@@ -1380,3 +1380,563 @@ impl ObjectBody for EthernetErrorEx {
         })
     }
 }
+
+// ---------------------------------------------------------------- FlexRay
+
+/// A FlexRay data frame (type 29).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlexRayData {
+    /// Application channel.
+    pub channel: u16,
+    /// Multiplexer value.
+    pub mux: u8,
+    /// Payload length in bytes.
+    pub len: u8,
+    /// Message (frame) identifier.
+    pub message_id: u16,
+    /// Header CRC.
+    pub crc: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Payload, up to 12 bytes.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FlexRayData {
+    const TYPES: &'static [u32] = &[29];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x38, "FlexRay data")?;
+        let channel = c.u16("FlexRay data")?;
+        let mux = c.u8("FlexRay data")?;
+        let len = c.u8("FlexRay data")?;
+        let message_id = c.u16("FlexRay data")?;
+        let crc = c.u16("FlexRay data")?;
+        let dir = c.u8("FlexRay data")?;
+        c.skip(1 + 2, "FlexRay data")?; // dummy1, dummy2
+        let n = (len as usize).min(12);
+        Ok(Self {
+            channel,
+            mux,
+            len,
+            message_id,
+            crc,
+            dir,
+            data: c.bytes(n, "FlexRay data")?.to_vec(),
+        })
+    }
+}
+
+/// A FlexRay sync frame (type 30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlexRaySync {
+    /// Application channel.
+    pub channel: u16,
+    /// Multiplexer value.
+    pub mux: u8,
+    /// Payload length in bytes.
+    pub len: u8,
+    /// Message (frame) identifier.
+    pub message_id: u16,
+    /// Header CRC.
+    pub crc: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Payload, up to 11 bytes.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FlexRaySync {
+    const TYPES: &'static [u32] = &[30];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x38, "FlexRay sync")?;
+        let channel = c.u16("FlexRay sync")?;
+        let mux = c.u8("FlexRay sync")?;
+        let len = c.u8("FlexRay sync")?;
+        let message_id = c.u16("FlexRay sync")?;
+        let crc = c.u16("FlexRay sync")?;
+        let dir = c.u8("FlexRay sync")?;
+        c.skip(1 + 2, "FlexRay sync")?; // dummy1, dummy2
+        let n = (len as usize).min(11);
+        let data = c.bytes(n, "FlexRay sync")?.to_vec();
+        let cycle = c.u8("FlexRay sync")?;
+        Ok(Self {
+            channel,
+            mux,
+            len,
+            message_id,
+            crc,
+            dir,
+            cycle,
+            data,
+        })
+    }
+}
+
+/// A FlexRay start-of-cycle record (type 40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlexRayStartCycle {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Channel mask.
+    pub channel_mask: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster number.
+    pub cluster_no: u32,
+    /// Network management vector length.
+    pub nm_size: u16,
+    /// Network management vector.
+    pub nm_data: [u8; 12],
+    /// Tag.
+    pub tag: u32,
+}
+
+impl ObjectBody for FlexRayStartCycle {
+    const TYPES: &'static [u32] = &[40];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x5a, "FlexRay start cycle")?;
+        let channel = c.u16("FlexRay start cycle")?;
+        let version = c.u16("FlexRay start cycle")?;
+        let channel_mask = c.u16("FlexRay start cycle")?;
+        let dir = c.u8("FlexRay start cycle")?;
+        let cycle = c.u8("FlexRay start cycle")?;
+        let client_index = c.u32("FlexRay start cycle")?;
+        let cluster_no = c.u32("FlexRay start cycle")?;
+        let nm_size = c.u16("FlexRay start cycle")?;
+        let mut nm_data = [0u8; 12];
+        nm_data.copy_from_slice(c.bytes(12, "FlexRay start cycle")?);
+        c.skip(2, "FlexRay start cycle")?; // alignment padding
+        let tag = c.u32("FlexRay start cycle")?;
+        Ok(Self {
+            channel,
+            version,
+            channel_mask,
+            dir,
+            cycle,
+            client_index,
+            cluster_no,
+            nm_size,
+            nm_data,
+            tag,
+        })
+    }
+}
+
+/// A FlexRay V6 frame (type 41).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlexRayMessage {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Low time.
+    pub low_time: u8,
+    /// FPGA tick.
+    pub fpga_tick: u32,
+    /// FPGA tick overflow counter.
+    pub fpga_tick_overflow: u32,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster time.
+    pub cluster_time: u32,
+    /// Frame identifier.
+    pub frame_id: u16,
+    /// Header CRC.
+    pub header_crc: u16,
+    /// Frame state flags.
+    pub frame_state: u16,
+    /// Payload length in bytes.
+    pub length: u8,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Header bit mask.
+    pub header_bit_mask: u8,
+    /// Payload, up to 64 bytes.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FlexRayMessage {
+    const TYPES: &'static [u32] = &[41];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x40, "FlexRay message")?;
+        let channel = c.u16("FlexRay message")?;
+        let dir = c.u8("FlexRay message")?;
+        let low_time = c.u8("FlexRay message")?;
+        let fpga_tick = c.u32("FlexRay message")?;
+        let fpga_tick_overflow = c.u32("FlexRay message")?;
+        let client_index = c.u32("FlexRay message")?;
+        let cluster_time = c.u32("FlexRay message")?;
+        let frame_id = c.u16("FlexRay message")?;
+        let header_crc = c.u16("FlexRay message")?;
+        let frame_state = c.u16("FlexRay message")?;
+        let length = c.u8("FlexRay message")?;
+        let cycle = c.u8("FlexRay message")?;
+        let header_bit_mask = c.u8("FlexRay message")?;
+        c.skip(1 + 2, "FlexRay message")?; // reserved
+        let n = (length as usize).min(64);
+        Ok(Self {
+            channel,
+            dir,
+            low_time,
+            fpga_tick,
+            fpga_tick_overflow,
+            client_index,
+            cluster_time,
+            frame_id,
+            header_crc,
+            frame_state,
+            length,
+            cycle,
+            header_bit_mask,
+            data: c.bytes(n, "FlexRay message")?.to_vec(),
+        })
+    }
+}
+
+/// A FlexRay status record (type 45).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlexRayVfrStatus {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Channel mask.
+    pub channel_mask: u16,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster number.
+    pub cluster_no: u32,
+    /// Wake-up status.
+    pub wus: u32,
+    /// Communication controller sync state.
+    pub cc_sync_state: u32,
+    /// Tag.
+    pub tag: u32,
+}
+
+impl ObjectBody for FlexRayVfrStatus {
+    const TYPES: &'static [u32] = &[45];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x40, "FlexRay status")?;
+        let channel = c.u16("FlexRay status")?;
+        let version = c.u16("FlexRay status")?;
+        let channel_mask = c.u16("FlexRay status")?;
+        let cycle = c.u8("FlexRay status")?;
+        c.skip(1, "FlexRay status")?; // alignment padding
+        let client_index = c.u32("FlexRay status")?;
+        let cluster_no = c.u32("FlexRay status")?;
+        let wus = c.u32("FlexRay status")?;
+        let cc_sync_state = c.u32("FlexRay status")?;
+        let tag = c.u32("FlexRay status")?;
+        Ok(Self {
+            channel,
+            version,
+            channel_mask,
+            cycle,
+            client_index,
+            cluster_no,
+            wus,
+            cc_sync_state,
+            tag,
+        })
+    }
+}
+
+/// A FlexRay error record (type 47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlexRayError {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Channel mask.
+    pub channel_mask: u16,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster number.
+    pub cluster_no: u32,
+    /// Tag.
+    pub tag: u32,
+}
+
+impl ObjectBody for FlexRayError {
+    const TYPES: &'static [u32] = &[47];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x46, "FlexRay error")?;
+        let channel = c.u16("FlexRay error")?;
+        let version = c.u16("FlexRay error")?;
+        let channel_mask = c.u16("FlexRay error")?;
+        let cycle = c.u8("FlexRay error")?;
+        c.skip(1, "FlexRay error")?; // alignment padding
+        let client_index = c.u32("FlexRay error")?;
+        let cluster_no = c.u32("FlexRay error")?;
+        let tag = c.u32("FlexRay error")?;
+        Ok(Self {
+            channel,
+            version,
+            channel_mask,
+            cycle,
+            client_index,
+            cluster_no,
+            tag,
+        })
+    }
+}
+
+/// A FlexRay status event (type 48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlexRayStatusEvent {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Status type.
+    pub status_type: u16,
+    /// First information mask.
+    pub info_mask1: u16,
+    /// Second information mask.
+    pub info_mask2: u16,
+    /// Third information mask.
+    pub info_mask3: u16,
+}
+
+body_fields!(FlexRayStatusEvent, &[48], 0x2c, "FlexRay status event", {
+    channel: u16, version: u16, status_type: u16, info_mask1: u16, info_mask2: u16,
+    info_mask3: u16,
+});
+
+/// A FlexRay V6 start-of-cycle event (type 49).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlexRayStartCycleEvent {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Low time.
+    pub low_time: u8,
+    /// FPGA tick.
+    pub fpga_tick: u32,
+    /// FPGA tick overflow counter.
+    pub fpga_tick_overflow: u32,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster time.
+    pub cluster_time: u32,
+    /// Cycle data bytes.
+    pub cycle_data: [u8; 2],
+}
+
+impl ObjectBody for FlexRayStartCycleEvent {
+    const TYPES: &'static [u32] = &[49];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x38, "FlexRay start cycle event")?;
+        let channel = c.u16("FlexRay start cycle event")?;
+        let dir = c.u8("FlexRay start cycle event")?;
+        let low_time = c.u8("FlexRay start cycle event")?;
+        let fpga_tick = c.u32("FlexRay start cycle event")?;
+        let fpga_tick_overflow = c.u32("FlexRay start cycle event")?;
+        let client_index = c.u32("FlexRay start cycle event")?;
+        let cluster_time = c.u32("FlexRay start cycle event")?;
+        let mut cycle_data = [0u8; 2];
+        cycle_data.copy_from_slice(c.bytes(2, "FlexRay start cycle event")?);
+        Ok(Self {
+            channel,
+            dir,
+            low_time,
+            fpga_tick,
+            fpga_tick_overflow,
+            client_index,
+            cluster_time,
+            cycle_data,
+        })
+    }
+}
+
+/// A FlexRay received message (type 50).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlexRayReceiveMsg {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Channel mask.
+    pub channel_mask: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster number.
+    pub cluster_no: u32,
+    /// Frame identifier.
+    pub frame_id: u16,
+    /// First header CRC.
+    pub header_crc1: u16,
+    /// Second header CRC.
+    pub header_crc2: u16,
+    /// Byte count.
+    pub byte_count: u16,
+    /// Number of valid payload bytes.
+    pub data_count: u16,
+    /// Cycle number.
+    pub cycle: u8,
+    /// Tag.
+    pub tag: u32,
+    /// Frame flags.
+    pub frame_flags: u32,
+    /// Application parameter.
+    pub app_parameter: u32,
+    /// Payload.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FlexRayReceiveMsg {
+    const TYPES: &'static [u32] = &[50];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x4c, "FlexRay receive message")?;
+        let channel = c.u16("FlexRay receive message")?;
+        let version = c.u16("FlexRay receive message")?;
+        let channel_mask = c.u16("FlexRay receive message")?;
+        let dir = c.u8("FlexRay receive message")?;
+        c.skip(1, "FlexRay receive message")?; // alignment padding
+        let client_index = c.u32("FlexRay receive message")?;
+        let cluster_no = c.u32("FlexRay receive message")?;
+        let frame_id = c.u16("FlexRay receive message")?;
+        let header_crc1 = c.u16("FlexRay receive message")?;
+        let header_crc2 = c.u16("FlexRay receive message")?;
+        let byte_count = c.u16("FlexRay receive message")?;
+        let data_count = c.u16("FlexRay receive message")?;
+        let cycle = c.u8("FlexRay receive message")?;
+        c.skip(1, "FlexRay receive message")?; // alignment padding
+        let tag = c.u32("FlexRay receive message")?;
+        c.skip(4, "FlexRay receive message")?; // mData
+        let frame_flags = c.u32("FlexRay receive message")?;
+        let app_parameter = c.u32("FlexRay receive message")?;
+        let n = (data_count as usize).min(254);
+        Ok(Self {
+            channel,
+            version,
+            channel_mask,
+            dir,
+            client_index,
+            cluster_no,
+            frame_id,
+            header_crc1,
+            header_crc2,
+            byte_count,
+            data_count,
+            cycle,
+            tag,
+            frame_flags,
+            app_parameter,
+            data: c.bytes(n, "FlexRay receive message")?.to_vec(),
+        })
+    }
+}
+
+/// A FlexRay received message with extended timing (type 66).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlexRayReceiveMsgEx {
+    /// Application channel.
+    pub channel: u16,
+    /// Structure version.
+    pub version: u16,
+    /// Channel mask.
+    pub channel_mask: u16,
+    /// Direction.
+    pub dir: u16,
+    /// Client index.
+    pub client_index: u32,
+    /// Cluster number.
+    pub cluster_no: u32,
+    /// Frame identifier.
+    pub frame_id: u16,
+    /// Number of valid payload bytes.
+    pub data_count: u16,
+    /// Cycle number.
+    pub cycle: u16,
+    /// Tag.
+    pub tag: u32,
+    /// Frame flags.
+    pub frame_flags: u32,
+    /// Application parameter.
+    pub app_parameter: u32,
+    /// Frame CRC.
+    pub frame_crc: u32,
+    /// Frame length in ns.
+    pub frame_length_ns: u32,
+    /// PDU offset.
+    pub pdu_offset: u16,
+    /// BLF log mask.
+    pub blf_log_mask: u16,
+    /// Payload.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FlexRayReceiveMsgEx {
+    const TYPES: &'static [u32] = &[66];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x74, "FlexRay receive message ex")?;
+        let channel = c.u16("FlexRay receive message ex")?;
+        let version = c.u16("FlexRay receive message ex")?;
+        let channel_mask = c.u16("FlexRay receive message ex")?;
+        let dir = c.u16("FlexRay receive message ex")?;
+        let client_index = c.u32("FlexRay receive message ex")?;
+        let cluster_no = c.u32("FlexRay receive message ex")?;
+        let frame_id = c.u16("FlexRay receive message ex")?;
+        c.skip(2 + 2, "FlexRay receive message ex")?; // header CRCs
+        c.skip(2, "FlexRay receive message ex")?; // byte count
+        let data_count = c.u16("FlexRay receive message ex")?;
+        let cycle = c.u16("FlexRay receive message ex")?;
+        let tag = c.u32("FlexRay receive message ex")?;
+        c.skip(4, "FlexRay receive message ex")?; // mData
+        let frame_flags = c.u32("FlexRay receive message ex")?;
+        let app_parameter = c.u32("FlexRay receive message ex")?;
+        let frame_crc = c.u32("FlexRay receive message ex")?;
+        let frame_length_ns = c.u32("FlexRay receive message ex")?;
+        c.skip(2, "FlexRay receive message ex")?; // frame id 1
+        let pdu_offset = c.u16("FlexRay receive message ex")?;
+        let blf_log_mask = c.u16("FlexRay receive message ex")?;
+        c.skip(2 + 24, "FlexRay receive message ex")?; // reserved word and array
+        let n = (data_count as usize).min(254);
+        Ok(Self {
+            channel,
+            version,
+            channel_mask,
+            dir,
+            client_index,
+            cluster_no,
+            frame_id,
+            data_count,
+            cycle,
+            tag,
+            frame_flags,
+            app_parameter,
+            frame_crc,
+            frame_length_ns,
+            pdu_offset,
+            blf_log_mask,
+            data: c.bytes(n, "FlexRay receive message ex")?.to_vec(),
+        })
+    }
+}

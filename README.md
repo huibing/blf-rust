@@ -158,7 +158,7 @@ nothing; the comparison masks exactly those bytes.
 | Compressed containers | different bytes, identical content | the DLL links zlib 1.2.3, this crate uses miniz_oxide |
 | Uninitialised fields | zeros here, stack garbage there | see above; deliberate |
 | Corrupt input | returns an error | the DLL resynchronises on a best-effort basis |
-| Object types | 61 of 129 have typed decoders (all of CAN, LIN and Ethernet) | the rest are exposed as raw record bytes |
+| Object types | 71 of 129 have typed decoders (all of CAN, LIN, Ethernet and FlexRay) | the rest are exposed as raw record bytes |
 
 Stored (uncompressed) output is byte-identical to the DLL apart from the
 uninitialised regions, which is what the 100-frame round trip above demonstrates.
@@ -189,12 +189,14 @@ while let Some(obj) = file.next_object()? {
 and `seek_time(ns)` to jump to the first object at or after a timestamp.
 `position()` / `set_restore_point()` mirror `BLMoveToRestorePoint`.
 
-Typed decoders cover 61 of the 129 object types declared in `binlog_objects.h`:
+Typed decoders cover 71 of the 129 object types declared in `binlog_objects.h`:
 the whole CAN family (messages, error and overload frames, driver statistics,
 errors, hardware sync, CAN FD), the whole LIN family (messages, all error and
-event types, statistics, disturbance and long-dominant-signal records), and the
-Ethernet / WLAN / AFDX family (frames, errors, link status, statistics), plus
-environment variables, application text, system variables and event comments.
+event types, statistics, disturbance and long-dominant-signal records), the
+Ethernet / WLAN / AFDX family (frames, errors, link status, statistics) and the
+whole FlexRay family (data and sync frames, V6 messages, receive messages, start
+of cycle, status and error records), plus environment variables, application
+text, system variables and event comments.
 Anything else decodes to `Decoded::Raw` with the record bytes intact;
 `tools/oracle/decoder_gap.py` reports what is missing.
 

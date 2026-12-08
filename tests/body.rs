@@ -648,3 +648,101 @@ fn decodes_ethernet_and_wlan_frames() {
         other => panic!("expected WLAN frame, got {other:?}"),
     }
 }
+
+#[test]
+fn decodes_flexray_frames() {
+    // Type 41 (V6 frame): 64-byte payload, length from mLength.
+    let mut msg = vec![0u8; 0x40 + 64];
+    let msg_len = msg.len();
+    msg[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(41, 10), msg_len));
+    msg[0x20..0x22].copy_from_slice(&1u16.to_le_bytes()); // channel
+    msg[0x22] = 1; // dir
+    msg[0x24..0x28].copy_from_slice(&0x1234_5678u32.to_le_bytes()); // fpga tick
+    msg[0x34..0x36].copy_from_slice(&0x2Au16.to_le_bytes()); // frame id
+    msg[0x3a] = 16; // length
+    msg[0x3b] = 7; // cycle
+    msg[0x40..0x50].copy_from_slice(&[0x5A; 16]);
+
+    // Type 29 (data frame): 12-byte payload, length from mLen.
+    let mut data = vec![0u8; 0x38];
+    data[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(29, 11), 0x38));
+    data[0x20..0x22].copy_from_slice(&2u16.to_le_bytes());
+    data[0x22] = 3; // mux
+    data[0x23] = 4; // len
+    data[0x24..0x26].copy_from_slice(&0x11u16.to_le_bytes()); // message id
+    data[0x2c..0x30].copy_from_slice(b"FRD1");
+
+    // Type 50 (receive message): payload length from mDataCount.
+    let mut rx = vec![0u8; 0x4c + 254];
+    let rx_len = rx.len();
+    rx[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(50, 12), rx_len));
+    rx[0x20..0x22].copy_from_slice(&1u16.to_le_bytes());
+    rx[0x30..0x32].copy_from_slice(&0x99u16.to_le_bytes()); // frame id
+    rx[0x38..0x3a].copy_from_slice(&6u16.to_le_bytes()); // data count
+    rx[0x3a] = 12; // cycle
+    rx[0x4c..0x52].copy_from_slice(b"FRDATA");
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    for rec in [&msg, &data, &rx] {
+        w.write_record(rec).expect("write");
+    }
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::FlexRay(blf::FlexRay::Message(m)) => {
+            assert_eq!(m.channel, 1);
+            assert_eq!(m.dir, 1);
+            assert_eq!(m.fpga_tick, 0x1234_5678);
+            assert_eq!(m.frame_id, 0x2A);
+            assert_eq!(m.length, 16);
+            assert_eq!(m.cycle, 7);
+            assert_eq!(m.data, vec![0x5A; 16]);
+        }
+        other => panic!("expected FlexRay message, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::FlexRay(blf::FlexRay::Data(m)) => {
+            assert_eq!(m.channel, 2);
+            assert_eq!(m.mux, 3);
+            assert_eq!(m.len, 4);
+            assert_eq!(m.message_id, 0x11);
+            assert_eq!(m.data, b"FRD1");
+        }
+        other => panic!("expected FlexRay data, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::FlexRay(blf::FlexRay::ReceiveMsg(m)) => {
+            assert_eq!(m.frame_id, 0x99);
+            assert_eq!(m.data_count, 6);
+            assert_eq!(m.cycle, 12);
+            assert_eq!(m.data, b"FRDATA");
+        }
+        other => panic!("expected FlexRay receive message, got {other:?}"),
+    }
+}

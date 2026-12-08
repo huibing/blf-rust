@@ -1022,6 +1022,31 @@ pub enum Ethernet {
     ErrorEx(crate::body_bus::EthernetErrorEx),
 }
 
+/// The FlexRay family (types 29, 30, 40, 41, 45, 47, 48, 49, 50 and 66).
+#[derive(Debug, Clone, PartialEq)]
+pub enum FlexRay {
+    /// Type 29.
+    Data(crate::body_bus::FlexRayData),
+    /// Type 30.
+    Sync(crate::body_bus::FlexRaySync),
+    /// Type 40.
+    StartCycle(crate::body_bus::FlexRayStartCycle),
+    /// Type 41.
+    Message(crate::body_bus::FlexRayMessage),
+    /// Type 45.
+    Status(crate::body_bus::FlexRayVfrStatus),
+    /// Type 47.
+    Error(crate::body_bus::FlexRayError),
+    /// Type 48.
+    StatusEvent(crate::body_bus::FlexRayStatusEvent),
+    /// Type 49.
+    StartCycleEvent(crate::body_bus::FlexRayStartCycleEvent),
+    /// Type 50.
+    ReceiveMsg(crate::body_bus::FlexRayReceiveMsg),
+    /// Type 66.
+    ReceiveMsgEx(crate::body_bus::FlexRayReceiveMsgEx),
+}
+
 /// A decoded object body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decoded {
@@ -1047,6 +1072,8 @@ pub enum Decoded {
     /// Types 93, 94, 97, 98, 102, 103, 106, 107, 109, 114, 120, 121, 122 and
     /// 123: the Ethernet, WLAN and AFDX family.
     Ethernet(Ethernet),
+    /// Types 29, 30, 40, 41, 45, 47, 48, 49, 50 and 66: the FlexRay family.
+    FlexRay(FlexRay),
     /// Type 4: CAN driver statistics.
     CanDriverStatistic(CanDriverStatistic),
     /// Type 31: CAN driver error.
@@ -1141,6 +1168,16 @@ pub const SUPPORTED_TYPES: &[u32] = &[
     121, // ETHERNET_FRAME_FORWARDED
     122, // ETHERNET_ERROR_EX
     123, // ETHERNET_ERROR_FORWARDED
+    29,  // FLEXRAY_DATA
+    30,  // FLEXRAY_SYNC
+    40,  // FLEXRAY_CYCLE
+    41,  // FLEXRAY_MESSAGE
+    45,  // FLEXRAY_STATUS
+    47,  // FR_ERROR
+    48,  // FR_STATUS
+    49,  // FR_STARTCYCLE
+    50,  // FR_RCVMESSAGE
+    66,  // FR_RCVMESSAGE_EX
 ];
 
 /// Decodes a record, dispatching on `header.object_type`.
@@ -1267,6 +1304,32 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
         )),
         122 | 123 => Decoded::Ethernet(Ethernet::ErrorEx(
             crate::body_bus::EthernetErrorEx::decode(record)?,
+        )),
+        29 => Decoded::FlexRay(FlexRay::Data(crate::body_bus::FlexRayData::decode(record)?)),
+        30 => Decoded::FlexRay(FlexRay::Sync(crate::body_bus::FlexRaySync::decode(record)?)),
+        40 => Decoded::FlexRay(FlexRay::StartCycle(
+            crate::body_bus::FlexRayStartCycle::decode(record)?,
+        )),
+        41 => Decoded::FlexRay(FlexRay::Message(crate::body_bus::FlexRayMessage::decode(
+            record,
+        )?)),
+        45 => Decoded::FlexRay(FlexRay::Status(crate::body_bus::FlexRayVfrStatus::decode(
+            record,
+        )?)),
+        47 => Decoded::FlexRay(FlexRay::Error(crate::body_bus::FlexRayError::decode(
+            record,
+        )?)),
+        48 => Decoded::FlexRay(FlexRay::StatusEvent(
+            crate::body_bus::FlexRayStatusEvent::decode(record)?,
+        )),
+        49 => Decoded::FlexRay(FlexRay::StartCycleEvent(
+            crate::body_bus::FlexRayStartCycleEvent::decode(record)?,
+        )),
+        50 => Decoded::FlexRay(FlexRay::ReceiveMsg(
+            crate::body_bus::FlexRayReceiveMsg::decode(record)?,
+        )),
+        66 => Decoded::FlexRay(FlexRay::ReceiveMsgEx(
+            crate::body_bus::FlexRayReceiveMsgEx::decode(record)?,
         )),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),

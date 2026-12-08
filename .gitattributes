@@ -1,0 +1,7 @@
+# Keep line endings stable across the Windows/Linux/macOS CI matrix.
+* text=auto eol=lf
+
+# Test fixtures and analysis artefacts are byte-exact or large; never rewrite them.
+*.blf binary
+*.pyc binary
+docs/analysis/all_funcs.txt -text

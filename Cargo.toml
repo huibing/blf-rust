@@ -1,0 +1,25 @@
+[package]
+name = "blf"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Pure-Rust reader/writer for Vector BLF (Binary Logging Format) files"
+license = "MIT"
+readme = "README.md"
+keywords = ["blf", "vector", "canoe", "logging", "automotive"]
+categories = ["parser-implementations", "encoding"]
+exclude = ["docs/analysis/*", "tools/oracle/*.blf", "tools/oracle/types_probe/*"]
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+doc_markdown = "allow"
+
+[profile.release]
+lto = "thin"

@@ -1,0 +1,93 @@
+# Changelog
+
+All notable changes to this crate. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[SemVer](https://semver.org/).
+
+## [0.1.0] — unreleased
+
+First version. Behaviour was recovered from `binlog.dll` 4.6.4.0 (x64) and
+validated against files that DLL produced, plus differential runs that drive
+the DLL as an oracle.
+
+### Added
+
+**Reading**
+
+- `BlfFile`: streaming reader over `LOGG` files — file header, `LOG_CONTAINER`
+  framing (stored and zlib), 4-byte padding, `next_object` /
+  `next_object_into` / `skip_object`.
+- Container payloads are treated as one continuous byte stream, so records that
+  straddle two containers decode correctly (verified against the DLL).
+- `position` / `seek_to_position` / `rewind` and the `set_restore_point` /
+  `move_to_restore_point` / `clear_restore_points` trio.
+- `seek_time` / `seek_time_with_progress`: serialized-index lookup plus
+  sequential fallback, with the same landing object as `BLSeekTime`.
+- `index_entries`: access to the parsed `0x73` seek index.
+- `statistics` (equivalent to `BLGetFileStatistics`).
+- `read_metadata`: reassembles `BLWriteMetadata` payloads.
+
+**Writing**
+
+- `BlfWriter`: header, container framing at a 131072-byte capacity, zlib or
+  stored containers, record splitting at container boundaries, close sequence
+  (flush → index → flush → header rewrite) and the serialized seek index with
+  the reference implementation's adaptive segment size.
+- `write_record` for the types whose on-disk form equals the in-memory struct.
+- `BlobRecord` plus `blob_layout`: all 34 variable-length types, including the
+  word-counted lengths of `TEST_STRUCT` and the fields `binlog.dll` forces.
+- Typed encoders: `can_message`, `can_fd_message64`, `env_var`, `app_text`,
+  `event_comment`, `ethernet_frame`, `sys_variable`, `global_marker`,
+  `trigger_condition`.
+- `write_metadata`, enforcing that metadata precedes all other objects.
+
+**Typed decoding**
+
+- `Object::decode()` returns `Decoded`, covering CAN messages (1), CAN error
+  frames (2), CAN FD (100/101), environment variables (6-9) with
+  `EnvValue::{Int,Double,String,Data}`, application text (65), Ethernet frames
+  (71), system variables (72) and event comments (92). Other types decode to
+  `Decoded::Raw`.
+- `Object::original_timestamp()` exposes `VBLObjectHeader2::mOriginalTimeStamp`.
+- `can_fd_message64` now emits the full 144-byte structure, which is how the
+  reference implementation stores these records.
+
+**Options**
+
+- `ProviderOptions`: typed `(provider, name)` registry matching
+  `BLGet/SetProviderOptionInt|Str|Var`.
+- `set_notification_event`: callback fired on every container flush.
+
+### Verification
+
+- 43 tests: reader (17), writer (12), metadata (8), robustness (4), doctests (2).
+- `tools/oracle/compare.py`: DLL and this crate produce identical summaries
+  (header fields, object count, size sums, FNV-1a digest of the object stream)
+  for the whole corpus.
+- `tools/oracle/probe_types.py`: 34/34 variable-length types are byte-identical
+  to the DLL.
+- Level 0 output is byte-identical to the DLL apart from two regions the DLL
+  fills with uninitialised stack bytes (container header `+0x1C`, index object
+  `+0x20..0x30`, metadata `+0x2C`).
+
+### Fixed
+
+- `write_record` padded records a second time when the encoder had already
+  padded them, shifting every following record by up to 3 bytes. The rule is now
+  "`write_record` writes a complete record verbatim; encoders pad".
+
+### Known differences
+
+- Compressed containers are not byte-identical: the DLL uses zlib 1.2.3, this
+  crate uses `flate2`/miniz_oxide. Decompressed content is identical and the
+  DLL reads the output correctly.
+- Uninitialised regions that the DLL writes are written as zeros here, so files
+  are reproducible and leak nothing.
+- Unknown compression methods and corrupt input produce errors instead of the
+  DLL's best-effort resynchronisation.
+
+### Not implemented
+
+- `BLCreateFileEx2`'s `IBLCallback` (`eStreamInit` / `eStreamConnected` /
+  `eStreamBroken`).
+- Typed decoding of object bodies: callers get the raw record bytes.

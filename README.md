@@ -125,6 +125,7 @@ cargo clippy --all-targets -- -D warnings
 Differential tests against the real DLL (Windows + the CANoe sample install):
 
 ```powershell
+python tools/oracle/roundtrip_can.py             # 100 frames, rust -> dll and dll -> rust
 python tools/oracle/compare_frames.py            # every frame: timestamp + fields + payload
 python tools/oracle/compare_frames.py --per-type # same, one file per object type
 python tools/oracle/compare.py                   # header/object-count/digest summary

@@ -71,6 +71,23 @@ python tools/oracle/compare.py --rust-only X   # 只跑 Rust 侧
 
 ### L3 往返测试（关键）
 
+**CAN 报文往返（100 帧，双向）** —— `tools/oracle/roundtrip_can.py`
+
+```
+rust -> dll   examples/write_frames 写 100 帧 -> binlog.dll 逐帧读回
+dll  -> rust  binlog.dll 写 100 帧        -> examples/can_frames 逐帧读回
+```
+
+期望值不由任何一方提供，而是在脚本里按同一规则重算（时间戳、通道、flags、DLC、
+ID、8 字节数据），因此两个方向都是对"独立第三方"的比对。当前结果：
+
+- 两个方向各 100 帧，**全部字段一致**；
+- 两个文件解压后的对象流**逐字节相同**（4856 字节，仅索引对象的 16 字节未初始化区被屏蔽）。
+
+纯 Rust 的部分另有 `tests/roundtrip_can.rs`（stored 与 zlib 各一遍），可在 CI 里跑。
+
+其余往返方向：
+
 | 方向 | 做法 | 判据 |
 |---|---|---|
 | DLL 写 → Rust 读 | `probe_write.py` 生成语料，`cargo test` 解析 | 对象流与 DLL 自读一致 |

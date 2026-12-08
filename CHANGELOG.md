@@ -60,7 +60,8 @@ the DLL as an oracle.
 
 ### Verification
 
-- 43 tests: reader (17), writer (12), metadata (8), robustness (4), doctests (2).
+- 54 tests: reader (18), writer (12), metadata (8), body (7), round-trip (2),
+  robustness (4), layout (2), doctests (3).
 - `tools/oracle/compare.py`: DLL and this crate produce identical summaries
   (header fields, object count, size sums, FNV-1a digest of the object stream)
   for the whole corpus.
@@ -70,6 +71,11 @@ the DLL as an oracle.
   line per object (timestamp, type, size, flags, fixed fields, payloads). 5711
   of 5713 frames over the corpus are identical; the two exceptions are types
   whose length fields the DLL itself returns as zero.
+- `tools/oracle/roundtrip_can.py`: 100 CAN frames written by this crate are read
+  back field-by-field by the DLL, and 100 frames written by the DLL are read
+  back by this crate; the expected values are recomputed independently in the
+  script. Both directions match, and the decompressed object streams are
+  byte-identical apart from the DLL's uninitialised index bytes.
 - Level 0 output is byte-identical to the DLL apart from two regions the DLL
   fills with uninitialised stack bytes (container header `+0x1C`, index object
   `+0x20..0x30`, metadata `+0x2C`).

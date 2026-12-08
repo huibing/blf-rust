@@ -1,7 +1,8 @@
 //! On-disk structures exactly as implemented by `binlog.dll` 4.6.4.0.
 //!
-//! Every layout here was verified twice: by decompiling the shipped DLL
-//! (Ghidra 12.1.4) and by diffing real files produced by the DLL itself.
+//! Every layout here is verified against Vector's `binlog.dll`: the encoder
+//! byte for byte (`tools/oracle/probe_types.py`) and the reader frame by frame
+//! (`tools/oracle/compare_frames.py`).
 //! Where the shipped `binlog_objects.h` disagrees with the binary, the
 //! binary wins and the difference is called out in the field docs.
 
@@ -45,7 +46,7 @@ pub const OBJ_TYPE_INDEX: u32 = 0x73;
 /// Files whose [`FileHeader::format_version`] is at least this value may
 /// contain an [`OBJ_TYPE_INDEX`] object.
 ///
-/// `FUN_180016f20` gates the index rebuild on `header[0x08] >= 0x3D3268`.
+/// The reference DLL gates the index rebuild on `header[0x08] >= 0x3D3268`.
 pub const FORMAT_VERSION_WITH_INDEX: u32 = 0x3D_3268;
 
 /// Value written by `binlog.dll` itself at `header[0x08]`.
@@ -53,15 +54,15 @@ pub const FORMAT_VERSION_BINLOG_DLL: u32 = 0x3D_F4_F0;
 
 /// Object types whose on-disk record is padded to a 4-byte boundary.
 ///
-/// `FUN_18000e0f0` (skip) routes exactly these types through the alignment
+/// The reference DLL routes exactly these types through its alignment
 /// helper; every other type advances by `object_size` alone. Fixed-size
 /// objects are 4-byte aligned by construction, so the padding is only ever
 /// Object types whose records are padded to a 4-byte boundary.
 ///
-/// This is exactly the set of variable-length types whose packer calls the
-/// alignment helper (`FUN_18000f7c0`); types written verbatim are never padded.
+/// This is exactly the set of variable-length types the reference DLL pads;
+/// types written verbatim are never padded.
 /// Note that 117 and 120 are *not* in the list even though their records are
-/// variable-length: their packers do not align.
+/// variable-length: their records are not aligned.
 pub const PADDED_OBJECT_TYPES: &[u32] = &[
     6, 7, 8, 9, 32, 33, 65, 69, 71, 72, 76, 77, 78, 79, 80, 81, 83, 84, 85, 90, 92, 93, 96, 97, 102,
 ];
@@ -95,10 +96,10 @@ pub struct Position {
 
 /// One 24-byte entry of the serialized seek index.
 ///
-/// Layout recovered from files written by `binlog.dll`
+/// Layout observed in files written by `binlog.dll`
 /// (`{u64 timestamp, u64 container_offset, u32 offset_in_container, u32 -1}`)
-/// and confirmed against `FUN_180016570`, which seeks to `container_offset`
-/// and then positions at `offset_in_container`.
+/// and confirmed by its seek path, which seeks to `container_offset` and then
+/// positions at `offset_in_container`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IndexEntry {
     /// Timestamp of the object at this position, in the same unit as object
@@ -443,7 +444,7 @@ impl ObjectHeader {
     }
 }
 
-/// The 32-byte container header, as written by `FUN_180019890`.
+/// The 32-byte container header, as written by the reference DLL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContainerHeader {
     /// `0` = stored raw, `2` = zlib stream.

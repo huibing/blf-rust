@@ -1,7 +1,7 @@
 //! Provider options, mirroring `BLGet/SetProviderOptionInt|Str|Var`.
 //!
 //! These six exports are **not** part of the BLF file format and are not
-//! declared in `binlog.h`; they were recovered from the binary. They maintain a
+//! declared in `binlog.h`. They maintain a
 //! two-level string-keyed registry `(provider, name) -> value`, which
 //! `binlog.dll` then applies to its transport object. Nothing they do changes
 //! the bytes written to disk, so this crate models them as a plain registry

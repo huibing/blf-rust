@@ -15,7 +15,7 @@
 //!    time and index offset.
 //!
 //! The close order (flush → index → flush → patch header) is the one used by
-//! `FUN_18001a910`; note that the first flush emits an **empty** container when
+//! the reference DLL; note that the first flush emits an **empty** container when
 //! nothing is pending, which the reference implementation also does.
 
 use std::fs::File;
@@ -459,7 +459,7 @@ impl<W: Write + Seek> BlfWriter<W> {
 
     /// Updates the timestamp high-water mark and the seek index.
     ///
-    /// Mirrors `FUN_180014b90`: a countdown starts at the segment size, and
+    /// Mirrors the reference DLL's index bookkeeping: a countdown starts at the segment size, and
     /// when it reaches zero an entry is recorded at the current position. If
     /// the index grows beyond 1000 entries the segment size doubles and every
     /// other entry is dropped.

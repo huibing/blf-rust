@@ -127,7 +127,7 @@ def dll_record(bl, t, geom):
     if not h:
         return None, "BLCreateFile failed"
     bl.BLSetWriteOptions(h, 0, 0)  # stored containers, easy to read back
-    # The packers temporarily zero pointer fields inside the caller's struct,
+    # The DLL temporarily zeroes pointer fields inside the caller's struct,
     # so the buffer must be writable.
     arr = (C.c_ubyte * len(buf)).from_buffer(buf)
     ok = bl.BLWriteObject(h, arr)

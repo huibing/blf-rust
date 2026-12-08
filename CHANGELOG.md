@@ -86,9 +86,9 @@ types. See the verification section of the README for the method and results.
 - `write_record` padded records a second time when the encoder had already
   padded them, shifting every following record by up to 3 bytes. The rule is now
   "`write_record` writes a complete record verbatim; encoders pad".
-- Types 117 and 120 were treated as 4-byte padded. Their packers never call the
-  alignment helper, so the reader advanced 2 bytes too far and every following
-  record was unreadable. Found by the frame-by-frame comparison; a unit test now
+- Types 117 and 120 were treated as 4-byte padded. Their records are not
+  aligned, so the reader advanced 2 bytes too far and every following record was
+  unreadable. Found by the frame-by-frame comparison; a unit test now
   keeps the padding table and the layout table in agreement.
 
 ### Known differences

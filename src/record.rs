@@ -4,8 +4,9 @@
 //! in-memory structure from `binlog_objects.h` (see
 //! [`crate::BlfWriter::write_record`]). The types listed in [`blob_layout`] are
 //! different — their in-memory form contains pointers, and the writer replaces
-//! those with the pointed-to bytes. Every one of those types was recovered from
-//! its packer function in `binlog.dll` (`docs/analysis/packers.txt`).
+//! those with the pointed-to bytes. Every one of those layouts is verified
+//! byte-for-byte against Vector's `binlog.dll` by
+//! `tools/oracle/probe_types.py`.
 //!
 //! The layout of a variable-length record is always:
 //!
@@ -452,7 +453,7 @@ pub fn can_message(
 /// Builds a `VBLCANFDMessage64` record (types 100/101).
 ///
 /// The record is the **full 144-byte structure** written verbatim, not a
-/// variable-length one: `binlog.dll` has no special packer for these types, so
+/// variable-length one: the reference DLL writes these verbatim, so
 /// `mData[64]` is always present and `mValidDataBytes` says how much of it is
 /// meaningful.
 #[must_use]

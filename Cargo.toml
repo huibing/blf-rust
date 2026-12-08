@@ -8,7 +8,7 @@ license = "MIT"
 readme = "README.md"
 keywords = ["blf", "vector", "canoe", "logging", "automotive"]
 categories = ["parser-implementations", "encoding"]
-exclude = ["docs/analysis/*", "tools/oracle/*.blf", "tools/oracle/types_probe/*"]
+exclude = ["tools/oracle/*.blf", "tools/oracle/types_probe/*"]
 
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

@@ -1,55 +1,41 @@
 # tools
 
-分析工具，按用途分三类。**不是 crate 的一部分**，只在逆向/验证时需要。
+Harnesses that drive Vector's `binlog.dll` and compare it with this crate. They
+are not part of the library and are not needed to use it; they are the evidence
+that the implementation is correct.
 
-| 目录 | 依赖 | 作用 |
-|---|---|---|
-| `oracle/` | Python 3 + `binlog.dll` | 把 DLL 当测试基准（oracle）用 ctypes 驱动 |
-| `ghidra/` | Ghidra 12.1.x + JDK 21+ | 全量反编译，产出 `docs/analysis/all_funcs.txt` |
-| `capstone/` | Python 3 + `pefile` + `capstone` | 无 Ghidra 时的轻量反汇编/索引/查询 |
-
-## oracle/
-
-这些脚本硬编码了两个路径，可用环境变量覆盖：
-
-| 变量 | 默认值 |
+| Script | Purpose |
 |---|---|
-| `BLF_DLL` | `C:\Users\Public\Documents\Vector\CANoe\10.0 (x64)\CANoe Sample Configurations\Programming\BLF_Logging\VS_Project\x64_Release\binlog.dll` |
-| `BLF_SAMPLE` | 同目录树下的 `Demo\Logging\test.blf` |
+| `roundtrip_can.py` | 100 CAN frames, written by one implementation and read by the other, both directions |
+| `compare_frames.py` | every frame of a corpus, compared on timestamp, type, size, flags, fixed fields and payload |
+| `frames.py` | dumps a file through the DLL in the line format `compare_frames.py` diffs |
+| `gen_all_types.py` | writes a corpus with one object per variable-length layout |
+| `compare.py` | per-file summary: header fields, object count, size sums, stream digest |
+| `probe_types.py` | encoder byte equality for all 34 variable-length layouts |
+| `probe_write.py` | writes the small CAN corpora used by the tests |
+| `probe_index.py` | seek index contents and `BLSeekTime` landings |
+| `probe.py` | open / statistics / walk, with a type histogram |
+| `readback.py` | write then read back, checking statistics and object stream |
+| `secure.py` | `BLReadObjectSecure` size semantics |
+| `walk.py`, `dec.py` | container decoding and object stepping |
+| `ctr.py`, `ctrpad.py` | container header and payload padding, byte level |
+| `probe_115.py` | compares the seek index object across processes |
+| `writetab2.py` | decodes the writer's type dispatch table |
 
-| 脚本 | 用途 |
-|---|---|
-| `probe.py` | 打开/统计/遍历，打印对象类型直方图 |
-| `probe_write.py` | 写 4 条 CAN 报文（级别 0 与 6），并自检容器结构 |
-| `probe_115.py` | 同一内容写两次，比对 type 115 的未初始化 16 字节 |
-| `secure.py` | `BLReadObjectSecure` 的 `expectedSize` 语义（截断/补零） |
-| `readback.py` | 写后回读，校验统计与对象流 |
-| `walk.py` / `dec.py` | 解压容器并按对齐规则走对象（验证填充公式） |
-| `ctr.py` / `ctrpad.py` | 容器头与负载填充的字节级检查 |
-| `writetab2.py` | 解码写入侧 123 项类型分派表 |
+## Requirements
 
-## ghidra/
+- Windows (the DLL is x64 Windows only).
+- Python 3.10+.
+- Vector CANoe installed, so that `binlog.dll` is present. Default path:
 
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot"
-$env:GHIDRA_INSTALL_DIR = "D:\Program Files\ghidra\ghidra_12.1.4_PUBLIC"
-analyzeHeadless.bat <proj> BLFProj -import <binlog.dll> `
-    -scriptPath <this dir> -postScript DumpAll.java <out.txt>
-```
+  `C:\Users\Public\Documents\Vector\CANoe\10.0 (x64)\CANoe Sample Configurations\Programming\BLF_Logging\VS_Project\x64_Release\binlog.dll`
 
-注意：`analyzeHeadless.bat` 无法处理含空格+括号的路径，先把 DLL 复制到简单路径。
+Override with the `BLF_DLL` environment variable.
 
-`show.py <rva> [...]` 从 dump 里按 RVA 抽取函数伪代码（RVA，非 VA）。
+The scripts that need the Rust side shell out to `cargo run --example …`, so they
+must be run from the repository root.
 
-## capstone/
+## Results
 
-`blf_analyze.py` 生成 `index.json`（函数边界、调用图、字符串、IAT）；`q.py` 在其上查询：
-
-```powershell
-python q.py s "compress"      # 搜字符串
-python q.py x 0x474c0         # 字符串交叉引用
-python q.py callers 0x19390   # 调用者
-python q.py f 0x14730         # 反汇编
-```
-
-`bdis.py` 是共享的反汇编/PE 辅助模块，其余脚本 `import bdis`。
+See the verification section of the top-level [`README.md`](../README.md) for the
+current numbers, and [`docs/TEST-PLAN.md`](../docs/TEST-PLAN.md) for the method.

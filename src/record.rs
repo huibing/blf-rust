@@ -573,3 +573,31 @@ pub fn trigger_condition(spec: ObjectSpec, a: &[u8], b: &[u8]) -> Vec<u8> {
     r.blob(a).blob(b);
     r.encode()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn padded_types_match_the_layout_table() {
+        // The reader derives record length from `is_padded_object_type`, the
+        // writer from the layout table; they must agree for every type.
+        for t in 0u32..=200 {
+            let from_layout = blob_layout(t).is_some_and(|l| l.padded);
+            assert_eq!(
+                crate::types::is_padded_object_type(t),
+                from_layout,
+                "type {t}: padding disagrees between the reader and the writer"
+            );
+        }
+    }
+
+    #[test]
+    fn blob_count_matches_pointer_count() {
+        for t in 0u32..=200 {
+            if let Some(l) = blob_layout(t) {
+                assert_eq!(l.lengths.len(), l.ptrs.len(), "type {t}");
+            }
+        }
+    }
+}

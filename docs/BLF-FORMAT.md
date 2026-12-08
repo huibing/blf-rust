@@ -585,6 +585,20 @@ Rust 侧实现见 `BlfFile::position` / `seek_to_position` / `set_restore_point`
 - `BLSetNotificationEvent(h, handle)` 把 Win32 事件句柄转交给 `[+8]` 子对象的
   vtable 槽 `+0x20`；Rust 侧没有句柄模型，改为"容器冲刷时触发回调"的钩子。
 
+### 6.6 `binlog.dll` 读路径的缺陷（逐帧比对发现）
+
+用 DLL 自己写的文件喂回 DLL，以下类型无法忠实还原：
+
+| 类型 | 现象 |
+|---|---|
+| 102 | 载荷指针指向数据前 5 字节，返回的 payload 是错的 |
+| 117, 120 | `BLSkipObject` 前进量错误 → 该对象之后 `BLPeekObject` 返回 FALSE，文件从该点起不可读 |
+| 124, 128 | 变长长度字段被返回为 0（指针已重建，长度不再需要） |
+
+另：`BLReadObjectSecure` 返回的是**内存结构**而不是磁盘记录——指针被重建、
+`mObjectSize` 被改写成内存大小（磁盘大小 + `size_adjust`）。因此逐帧比对必须比
+「语义内容」：定长字段 + 各变长 blob，而不是原始字节。
+
 ## 7. 其它实现细节
 
 | 主题 | 观察 |

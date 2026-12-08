@@ -360,3 +360,20 @@ fn whole_indexed_file_matches_dll_summary() {
     assert_eq!(n, 4001, "4000 CAN messages + 1 index object");
     assert_eq!(digest, 0xddda_8bb6_ce3b_5196);
 }
+
+#[test]
+fn all_types_fixture_walks_every_layout() {
+    // tests/data/dll_all_types.blf holds one object per variable-length type,
+    // written by binlog.dll. Walking it proves the reader's record lengths
+    // (including which types are 4-byte padded) match what the DLL wrote.
+    let mut f = BlfFile::open(data("dll_all_types.blf")).expect("open");
+    let mut types = Vec::new();
+    while let Some(obj) = f.next_object().expect("object") {
+        types.push(obj.header.object_type);
+    }
+    let expected: Vec<u32> = vec![
+        6, 7, 8, 9, 32, 33, 65, 69, 71, 72, 76, 77, 78, 79, 80, 81, 83, 84, 85, 90, 92, 93, 96, 97,
+        118, 119, 121, 122, 123, 124, 128, 115,
+    ];
+    assert_eq!(types, expected, "frame sequence");
+}

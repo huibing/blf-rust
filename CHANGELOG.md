@@ -66,6 +66,10 @@ the DLL as an oracle.
   for the whole corpus.
 - `tools/oracle/probe_types.py`: 34/34 variable-length types are byte-identical
   to the DLL.
+- `tools/oracle/compare_frames.py`: both sides parse the same file and emit one
+  line per object (timestamp, type, size, flags, fixed fields, payloads). 5711
+  of 5713 frames over the corpus are identical; the two exceptions are types
+  whose length fields the DLL itself returns as zero.
 - Level 0 output is byte-identical to the DLL apart from two regions the DLL
   fills with uninitialised stack bytes (container header `+0x1C`, index object
   `+0x20..0x30`, metadata `+0x2C`).
@@ -75,6 +79,10 @@ the DLL as an oracle.
 - `write_record` padded records a second time when the encoder had already
   padded them, shifting every following record by up to 3 bytes. The rule is now
   "`write_record` writes a complete record verbatim; encoders pad".
+- Types 117 and 120 were treated as 4-byte padded. Their packers never call the
+  alignment helper, so the reader advanced 2 bytes too far and every following
+  record was unreadable. Found by the frame-by-frame comparison; a unit test now
+  keeps the padding table and the layout table in agreement.
 
 ### Known differences
 

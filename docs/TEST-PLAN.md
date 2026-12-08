@@ -24,7 +24,31 @@
 | 容器头 | method 0/2、`uncompressed_size`、`payload_len = size - 0x20` |
 | 错误路径 | 非 BLF、截断头、截断容器、非法 method、zlib 损坏 |
 
-### L2 差分测试（DLL 作为 oracle）
+### L2a 逐帧比对（最强的一层）
+
+`tools/oracle/compare_frames.py` 让两边解析**同一个文件**，逐帧输出同一行：
+
+```
+<index> <type> <timestamp> <flags> <fixed-hex> <blob0-hex> ...
+```
+
+- Rust 侧：`examples/frames` 从磁盘记录切出定长部分与各 blob；
+- DLL 侧：`tools/oracle/frames.py` 用 `BLPeekObject` + `BLReadObjectSecure` 取内存结构，
+  按布局表把指针解引用成 blob（`BLReadObjectSecure` 返回的是内存结构，不是磁盘记录）。
+
+比对覆盖**每一帧**的时间戳、类型、磁盘尺寸、flags、全部定长字段与全部载荷字节。
+
+```powershell
+python tools/oracle/compare_frames.py              # 整个语料，逐帧
+python tools/oracle/compare_frames.py --per-type   # 每个类型单独一个文件
+python tools/oracle/gen_all_types.py               # 重新生成「每类型一条」的语料
+```
+
+当前结果：语料 5713 帧，其中 5711 帧完全一致；剩余 2 帧落在上表 124/128 的
+DLL 缺陷上（长度字段被 DLL 清零），逐类型模式单独标注为 known quirk。
+34 个类型中 31 个完全一致，3 个（102/124/128）为 DLL 读路径缺陷。
+
+### L2b 摘要差分（DLL 作为 oracle）
 
 同一批语料，两边各自产出**结构化摘要**，逐项比对：
 

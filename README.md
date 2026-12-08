@@ -125,11 +125,17 @@ cargo clippy --all-targets -- -D warnings
 Differential tests against the real DLL (Windows + the CANoe sample install):
 
 ```powershell
-python tools/oracle/compare.py        # reader: header/objects/digest vs DLL
-python tools/oracle/probe_types.py    # 34/34 encoder layouts vs DLL
-python tools/oracle/probe_index.py    # seek index and BLSeekTime landings
-python tools/oracle/probe_write.py    # write corpus with the DLL
+python tools/oracle/compare_frames.py            # every frame: timestamp + fields + payload
+python tools/oracle/compare_frames.py --per-type # same, one file per object type
+python tools/oracle/compare.py                   # header/object-count/digest summary
+python tools/oracle/probe_types.py               # 34/34 encoder layouts vs DLL
+python tools/oracle/probe_index.py               # seek index and BLSeekTime landings
+python tools/oracle/probe_write.py               # write corpus with the DLL
 ```
+
+`compare_frames.py` is the strongest check: both sides parse the same file and
+emit one line per object with its timestamp, type, on-disk size, flags, every
+fixed field and every payload byte.
 
 ## Layout
 

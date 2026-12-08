@@ -56,24 +56,14 @@ pub const FORMAT_VERSION_BINLOG_DLL: u32 = 0x3D_F4_F0;
 /// `FUN_18000e0f0` (skip) routes exactly these types through the alignment
 /// helper; every other type advances by `object_size` alone. Fixed-size
 /// objects are 4-byte aligned by construction, so the padding is only ever
-/// non-zero for these variable-length ones.
+/// Object types whose records are padded to a 4-byte boundary.
+///
+/// This is exactly the set of variable-length types whose packer calls the
+/// alignment helper (`FUN_18000f7c0`); types written verbatim are never padded.
+/// Note that 117 and 120 are *not* in the list even though their records are
+/// variable-length: their packers do not align.
 pub const PADDED_OBJECT_TYPES: &[u32] = &[
-    6, 7, 8, 9, // environment integer/double/string/data
-    32, 33, // MOST packet / packet2
-    65, // application text
-    69, // MOST allocation table
-    71, // Ethernet frame
-    72, // system variable
-    76, 77, 78, 79, 80, 81, // MOST150 message/packet/fragments
-    83, 84, 85,  // MOST150 allocation table / MOST50 message / packet
-    90,  // serial event
-    92,  // event comment
-    93,  // WLAN frame
-    96,  // global marker
-    97,  // AFDX frame
-    102, // Ethernet RX error
-    117, // reserved (writer-only)
-    120, // Ethernet frame extended
+    6, 7, 8, 9, 32, 33, 65, 69, 71, 72, 76, 77, 78, 79, 80, 81, 83, 84, 85, 90, 92, 93, 96, 97, 102,
 ];
 
 /// Returns `true` when an object of this type is 4-byte padded on disk.

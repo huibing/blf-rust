@@ -336,6 +336,237 @@ impl CanFdMessage64 {
     }
 }
 
+/// A CAN overload frame (type 3), 36 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanOverloadFrame {
+    /// Application channel.
+    pub channel: u16,
+    /// Padding field, written verbatim.
+    pub dummy: u16,
+}
+
+impl ObjectBody for CanOverloadFrame {
+    const TYPES: &'static [u32] = &[3];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 36, "CAN overload frame")?;
+        Ok(Self {
+            channel: c.u16("CAN overload frame")?,
+            dummy: c.u16("CAN overload frame")?,
+        })
+    }
+}
+
+/// A CAN hardware sync event (type 44), 36 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanDriverHwSync {
+    /// Channel where the sync occurred.
+    pub channel: u16,
+    /// Sync flags.
+    pub flags: u8,
+    /// Padding field.
+    pub dummy: u8,
+}
+
+impl ObjectBody for CanDriverHwSync {
+    const TYPES: &'static [u32] = &[44];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 36, "CAN hardware sync")?;
+        Ok(Self {
+            channel: c.u16("CAN hardware sync")?,
+            flags: c.u8("CAN hardware sync")?,
+            dummy: c.u8("CAN hardware sync")?,
+        })
+    }
+}
+
+/// A CAN error frame with extended information (type 73), 64 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanErrorFrameExt {
+    /// Application channel.
+    pub channel: u16,
+    /// Error frame length.
+    pub length: u16,
+    /// Extended error flags.
+    pub flags: u32,
+    /// Error control code.
+    pub ecc: u8,
+    /// Bit position of the error.
+    pub position: u8,
+    /// Data length code (low nibble).
+    pub dlc: u8,
+    /// Frame duration in ns.
+    pub frame_length_ns: u32,
+    /// Frame identifier.
+    pub id: u32,
+    /// Further error flags.
+    pub flags_ext: u16,
+    /// Payload, only present for CAN-core captures.
+    pub data: [u8; 8],
+}
+
+impl ObjectBody for CanErrorFrameExt {
+    const TYPES: &'static [u32] = &[73];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 64, "CAN error frame ext")?;
+        let channel = c.u16("CAN error frame ext")?;
+        let length = c.u16("CAN error frame ext")?;
+        let flags = c.u32("CAN error frame ext")?;
+        let ecc = c.u8("CAN error frame ext")?;
+        let position = c.u8("CAN error frame ext")?;
+        let dlc = c.u8("CAN error frame ext")?;
+        c.skip(1, "CAN error frame ext")?; // mReserved1
+        let frame_length_ns = c.u32("CAN error frame ext")?;
+        let id = c.u32("CAN error frame ext")?;
+        let flags_ext = c.u16("CAN error frame ext")?;
+        c.skip(2, "CAN error frame ext")?; // mReserved2
+        let mut data = [0u8; 8];
+        data.copy_from_slice(c.bytes(8, "CAN error frame ext")?);
+        Ok(Self {
+            channel,
+            length,
+            flags,
+            ecc,
+            position,
+            dlc,
+            frame_length_ns,
+            id,
+            flags_ext,
+            data,
+        })
+    }
+}
+
+/// A CAN driver error with extended information (type 74), 64 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanDriverErrorExt {
+    /// Application channel.
+    pub channel: u16,
+    /// Transmit error counter.
+    pub tx_errors: u8,
+    /// Receive error counter.
+    pub rx_errors: u8,
+    /// Driver error code.
+    pub error_code: u32,
+    /// Flags.
+    pub flags: u32,
+    /// State register.
+    pub state: u8,
+}
+
+impl ObjectBody for CanDriverErrorExt {
+    const TYPES: &'static [u32] = &[74];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 64, "CAN driver error ext")?;
+        Ok(Self {
+            channel: c.u16("CAN driver error ext")?,
+            tx_errors: c.u8("CAN driver error ext")?,
+            rx_errors: c.u8("CAN driver error ext")?,
+            error_code: c.u32("CAN driver error ext")?,
+            flags: c.u32("CAN driver error ext")?,
+            state: c.u8("CAN driver error ext")?,
+        })
+    }
+}
+
+/// A CAN FD error frame (type 104), 148 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanFdErrorFrame64 {
+    /// Application channel.
+    pub channel: u8,
+    /// Data length code.
+    pub dlc: u8,
+    /// Number of valid bytes in [`Self::data`].
+    pub valid_data_bytes: u8,
+    /// Error control code.
+    pub ecc: u8,
+    /// Flags.
+    pub flags: u16,
+    /// Extended error code.
+    pub error_code_ext: u16,
+    /// FD specific flags.
+    pub ext_flags: u16,
+    /// Offset of the extended frame data.
+    pub ext_data_offset: u8,
+    /// Frame identifier.
+    pub id: u32,
+    /// Frame duration in ns.
+    pub frame_length: u32,
+    /// Arbitration phase bit rate.
+    pub btr_arb: u32,
+    /// Data phase bit rate.
+    pub btr_data: u32,
+    /// Bit-rate-switch time offset, ns.
+    pub time_offset_brs_ns: u32,
+    /// CRC delimiter time offset, ns.
+    pub time_offset_crc_del_ns: u32,
+    /// CRC.
+    pub crc: u32,
+    /// Error position as a bit offset.
+    pub error_position: u16,
+    /// Payload; only the first [`Self::valid_data_bytes`] bytes are meaningful.
+    pub data: [u8; 64],
+}
+
+impl ObjectBody for CanFdErrorFrame64 {
+    const TYPES: &'static [u32] = &[104];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x4C, "CAN FD error frame")?;
+        let channel = c.u8("CAN FD error frame")?;
+        let dlc = c.u8("CAN FD error frame")?;
+        let valid_data_bytes = c.u8("CAN FD error frame")?;
+        let ecc = c.u8("CAN FD error frame")?;
+        let flags = c.u16("CAN FD error frame")?;
+        let error_code_ext = c.u16("CAN FD error frame")?;
+        let ext_flags = c.u16("CAN FD error frame")?;
+        let ext_data_offset = c.u8("CAN FD error frame")?;
+        c.skip(1, "CAN FD error frame")?; // reserved1
+        let id = c.u32("CAN FD error frame")?;
+        let frame_length = c.u32("CAN FD error frame")?;
+        let btr_arb = c.u32("CAN FD error frame")?;
+        let btr_data = c.u32("CAN FD error frame")?;
+        let time_offset_brs_ns = c.u32("CAN FD error frame")?;
+        let time_offset_crc_del_ns = c.u32("CAN FD error frame")?;
+        let crc = c.u32("CAN FD error frame")?;
+        let error_position = c.u16("CAN FD error frame")?;
+        c.skip(2, "CAN FD error frame")?; // mReserved2
+        let mut data = [0u8; 64];
+        data.copy_from_slice(c.bytes(64, "CAN FD error frame")?);
+        Ok(Self {
+            channel,
+            dlc,
+            valid_data_bytes,
+            ecc,
+            flags,
+            error_code_ext,
+            ext_flags,
+            ext_data_offset,
+            id,
+            frame_length,
+            btr_arb,
+            btr_data,
+            time_offset_brs_ns,
+            time_offset_crc_del_ns,
+            crc,
+            error_position,
+            data,
+        })
+    }
+}
+
+impl CanFdErrorFrame64 {
+    /// The meaningful prefix of [`Self::data`].
+    #[must_use]
+    pub fn payload(&self) -> &[u8] {
+        let n = (self.valid_data_bytes as usize).min(self.data.len());
+        &self.data[..n]
+    }
+}
+
 /// CAN driver statistics (type 4), 60 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CanDriverStatistic {
@@ -645,6 +876,16 @@ pub enum Decoded {
     CanErrorFrame(CanErrorFrame),
     /// Type 86: the CAN message layout current CANoe versions write.
     CanMessage2(CanMessage2),
+    /// Type 3.
+    CanOverloadFrame(CanOverloadFrame),
+    /// Type 44.
+    CanDriverHwSync(CanDriverHwSync),
+    /// Type 73.
+    CanErrorFrameExt(CanErrorFrameExt),
+    /// Type 74.
+    CanDriverErrorExt(CanDriverErrorExt),
+    /// Type 104.
+    CanFdErrorFrame64(CanFdErrorFrame64),
     /// Type 4: CAN driver statistics.
     CanDriverStatistic(CanDriverStatistic),
     /// Type 31: CAN driver error.
@@ -673,6 +914,33 @@ impl Decoded {
     }
 }
 
+/// Object types this crate has a typed decoder for.
+///
+/// Everything else decodes to [`Decoded::Raw`]. `tools/oracle/decoder_gap.py`
+/// diffs this list against the object types declared in `binlog_objects.h`.
+pub const SUPPORTED_TYPES: &[u32] = &[
+    1,   // CAN_MESSAGE
+    2,   // CAN_ERROR
+    3,   // CAN_OVERLOAD
+    4,   // CAN_STATISTIC
+    6,   // ENV_INTEGER
+    7,   // ENV_DOUBLE
+    8,   // ENV_STRING
+    9,   // ENV_DATA
+    31,  // CAN_DRIVER_ERROR
+    44,  // CAN_DRIVER_SYNC
+    65,  // APP_TEXT
+    71,  // ETHERNET_FRAME
+    72,  // SYS_VARIABLE
+    73,  // CAN_ERROR_EXT
+    74,  // CAN_DRIVER_ERROR_EXT
+    86,  // CAN_MESSAGE2
+    92,  // EVENT_COMMENT
+    100, // CAN_FD_MESSAGE
+    101, // CAN_FD_MESSAGE_64
+    104, // CAN_FD_ERROR_64
+];
+
 /// Decodes a record, dispatching on `header.object_type`.
 ///
 /// # Errors
@@ -682,9 +950,14 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
     Ok(match t {
         1 => Decoded::CanMessage(CanMessage::decode(record)?),
         2 => Decoded::CanErrorFrame(CanErrorFrame::decode(record)?),
+        3 => Decoded::CanOverloadFrame(CanOverloadFrame::decode(record)?),
         4 => Decoded::CanDriverStatistic(CanDriverStatistic::decode(record)?),
         31 => Decoded::CanDriverError(CanDriverError::decode(record)?),
+        44 => Decoded::CanDriverHwSync(CanDriverHwSync::decode(record)?),
+        73 => Decoded::CanErrorFrameExt(CanErrorFrameExt::decode(record)?),
+        74 => Decoded::CanDriverErrorExt(CanDriverErrorExt::decode(record)?),
         86 => Decoded::CanMessage2(CanMessage2::decode(record)?),
+        104 => Decoded::CanFdErrorFrame64(CanFdErrorFrame64::decode(record)?),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),
         71 => Decoded::EthernetFrame(EthernetFrame::decode(record)?),
@@ -693,4 +966,40 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
         100 | 101 => Decoded::CanFdMessage64(CanFdMessage64::decode(record)?),
         _ => Decoded::Raw,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A zeroed record with a valid header, so decoders reach their size check.
+    fn stub(object_type: u32) -> Vec<u8> {
+        let mut r = vec![0u8; 0x100];
+        r[..4].copy_from_slice(&crate::types::OBJECT_SIGNATURE.to_le_bytes());
+        r[4..6].copy_from_slice(&0x20u16.to_le_bytes());
+        r[6..8].copy_from_slice(&1u16.to_le_bytes());
+        r[8..12].copy_from_slice(&0x100u32.to_le_bytes());
+        r[12..16].copy_from_slice(&object_type.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn supported_types_match_the_decoders() {
+        for t in 0u32..=255 {
+            let header = ObjectHeader {
+                signature: crate::types::OBJECT_SIGNATURE,
+                header_size: 0x20,
+                header_version: 1,
+                object_size: 0x100,
+                object_type: t,
+            };
+            let decoded = decode(&header, &stub(t));
+            let handled = !matches!(decoded, Ok(Decoded::Raw));
+            assert_eq!(
+                handled,
+                SUPPORTED_TYPES.contains(&t),
+                "type {t}: SUPPORTED_TYPES and decode() disagree"
+            );
+        }
+    }
 }

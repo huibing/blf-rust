@@ -16,7 +16,7 @@ What is implemented, what is verified, and what is left.
 | Seek by timestamp | serialized index plus sequential fallback, progress callback |
 | Restore points | position, move, clear |
 | Metadata | reassembly of `BLWriteMetadata` blobs |
-| Typed decoding | CAN (types 1 and 86), CAN error, CAN driver statistics and errors, CAN FD, env vars, app text, Ethernet, sys vars, comments |
+| Typed decoding | all 20 CAN types, env vars, app text, Ethernet, sys vars, comments |
 
 ### Writing
 

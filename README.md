@@ -158,7 +158,7 @@ nothing; the comparison masks exactly those bytes.
 | Compressed containers | different bytes, identical content | the DLL links zlib 1.2.3, this crate uses miniz_oxide |
 | Uninitialised fields | zeros here, stack garbage there | see above; deliberate |
 | Corrupt input | returns an error | the DLL resynchronises on a best-effort basis |
-| Object types | 11 have typed decoders | the rest are exposed as raw record bytes |
+| Object types | 20 of 129 have typed decoders (all of CAN) | the rest are exposed as raw record bytes |
 
 Stored (uncompressed) output is byte-identical to the DLL apart from the
 uninitialised regions, which is what the 100-frame round trip above demonstrates.
@@ -189,11 +189,12 @@ while let Some(obj) = file.next_object()? {
 and `seek_time(ns)` to jump to the first object at or after a timestamp.
 `position()` / `set_restore_point()` mirror `BLMoveToRestorePoint`.
 
-Typed decoders exist for CAN messages (both the 48-byte type 1 and the 56-byte
-type 86 that current CANoe versions write), CAN error frames, CAN driver
-statistics and errors, CAN FD, environment variables, application text, Ethernet
-frames, system variables and event comments; anything else decodes to
-`Decoded::Raw` with the record bytes intact.
+Typed decoders cover the whole CAN family — messages (the 48-byte type 1 and the
+56-byte type 86 that current CANoe versions write), error and overload frames,
+extended error frames, driver statistics, errors, hardware sync and CAN FD — plus
+environment variables, application text, Ethernet frames, system variables and
+event comments. Anything else decodes to `Decoded::Raw` with the record bytes
+intact; `tools/oracle/decoder_gap.py` reports what is missing.
 
 ### Writing
 
@@ -245,6 +246,7 @@ python tools/oracle/compare_frames.py            # every frame of the corpus
 python tools/oracle/compare_frames.py --per-type # same, one file per object type
 python tools/oracle/compare.py                   # header/object-count/digest summary
 python tools/oracle/probe_types.py               # 34 encoder layouts
+python tools/oracle/decoder_gap.py               # which object types lack a decoder
 ```
 
 Set `BLF_DLL` if `binlog.dll` is not at the default CANoe path.

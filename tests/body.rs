@@ -410,3 +410,130 @@ fn decodes_can_driver_statistic_and_error() {
         other => panic!("expected CAN driver error, got {other:?}"),
     }
 }
+
+#[test]
+fn decodes_the_remaining_can_family() {
+    // Overload frame (3), hardware sync (44), error frame ext (73), driver error
+    // ext (74) and CAN FD error (104) all use explicit field offsets.
+    let mut overload = vec![0u8; 36];
+    overload[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(3, 1), 36));
+    overload[0x20..0x22].copy_from_slice(&5u16.to_le_bytes());
+
+    let mut sync = vec![0u8; 36];
+    sync[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(44, 2), 36));
+    sync[0x20..0x22].copy_from_slice(&2u16.to_le_bytes());
+    sync[0x22] = 0xA5;
+
+    let mut err = vec![0u8; 64];
+    err[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(73, 3), 64));
+    err[0x20..0x22].copy_from_slice(&1u16.to_le_bytes());
+    err[0x22..0x24].copy_from_slice(&33u16.to_le_bytes());
+    err[0x24..0x28].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    err[0x28] = 0xEE; // ecc
+    err[0x29] = 7; // position
+    err[0x2a] = 8; // dlc
+    err[0x2c..0x30].copy_from_slice(&9000u32.to_le_bytes());
+    err[0x30..0x34].copy_from_slice(&0x123u32.to_le_bytes());
+    err[0x38..0x40].copy_from_slice(b"ERRORFRA");
+
+    let mut derr = vec![0u8; 64];
+    derr[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(74, 4), 64));
+    derr[0x20..0x22].copy_from_slice(&3u16.to_le_bytes());
+    derr[0x22] = 4;
+    derr[0x23] = 6;
+    derr[0x24..0x28].copy_from_slice(&0xCAFEu32.to_le_bytes());
+    derr[0x2c] = 9; // state
+
+    let mut fd = vec![0u8; 148];
+    fd[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(104, 5), 148));
+    fd[0x20] = 1; // channel
+    fd[0x21] = 15; // dlc
+    fd[0x22] = 12; // valid data bytes
+    fd[0x23] = 0x55; // ecc
+    fd[0x2c..0x30].copy_from_slice(&0x18D_A5F0u32.to_le_bytes());
+    fd[0x4c..0x4c + 12].copy_from_slice(&[0xAB; 12]);
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    for rec in [&overload, &sync, &err, &derr, &fd] {
+        w.write_record(rec).expect("write");
+    }
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanOverloadFrame(m) => assert_eq!(m.channel, 5),
+        other => panic!("expected overload frame, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanDriverHwSync(m) => {
+            assert_eq!(m.channel, 2);
+            assert_eq!(m.flags, 0xA5);
+        }
+        other => panic!("expected hardware sync, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanErrorFrameExt(m) => {
+            assert_eq!((m.channel, m.length), (1, 33));
+            assert_eq!(m.flags, 0x1122_3344);
+            assert_eq!((m.ecc, m.position, m.dlc), (0xEE, 7, 8));
+            assert_eq!(m.frame_length_ns, 9000);
+            assert_eq!(m.id, 0x123);
+            assert_eq!(&m.data, b"ERRORFRA");
+        }
+        other => panic!("expected error frame ext, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanDriverErrorExt(m) => {
+            assert_eq!((m.channel, m.tx_errors, m.rx_errors), (3, 4, 6));
+            assert_eq!(m.error_code, 0xCAFE);
+            assert_eq!(m.state, 9);
+        }
+        other => panic!("expected driver error ext, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanFdErrorFrame64(m) => {
+            assert_eq!((m.channel, m.dlc, m.valid_data_bytes), (1, 15, 12));
+            assert_eq!(m.ecc, 0x55);
+            assert_eq!(m.id, 0x18D_A5F0);
+            assert_eq!(m.payload(), &[0xAB; 12]);
+        }
+        other => panic!("expected CAN FD error frame, got {other:?}"),
+    }
+}

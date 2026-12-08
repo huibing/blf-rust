@@ -64,9 +64,10 @@ pub mod types;
 pub mod writer;
 
 pub use body::{
-    AppText, CanDriverError, CanDriverStatistic, CanErrorFrame, CanFdExtFrameData, CanFdMessage64,
-    CanMessage, CanMessage2, Decoded, EnvValue, EnvironmentVariable, EthernetFrame, EventComment,
-    ObjectBody, SystemVariable,
+    AppText, CanDriverError, CanDriverErrorExt, CanDriverHwSync, CanDriverStatistic, CanErrorFrame,
+    CanErrorFrameExt, CanFdErrorFrame64, CanFdExtFrameData, CanFdMessage64, CanMessage,
+    CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, EthernetFrame,
+    EventComment, ObjectBody, SUPPORTED_TYPES, SystemVariable,
 };
 pub use error::{Error, Result};
 pub use options::{METADATA_CHUNK, Metadata, OptionValue, ProviderOptions};

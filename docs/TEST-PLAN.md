@@ -30,7 +30,8 @@ Pure logic, run on every commit:
 | Padding | the 25 padded layouts pad by `size & 3`, the rest do not |
 | Containers | method 0/2, uncompressed size, payload length, padding |
 | Record length | padding table and layout table agree for every type id |
-| Typed decoding | field extraction for all 8 families, truncation returns an error |
+| Typed decoding | field extraction for all 20 types, truncation returns an error |
+| Decoder coverage | `SUPPORTED_TYPES` and `decode()` agree for every type id |
 | Errors | non-BLF input, truncated header/container, unknown compression, zlib damage |
 
 ### L1.5 — robustness

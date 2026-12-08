@@ -17,6 +17,8 @@
 
 // Pedantic lints target the library; tests and examples munge bits on purpose.
 #![allow(clippy::pedantic)]
+use std::fmt::Write as _;
+
 use blf::record::{ObjectSpec, blob_layout};
 use blf::{BlobRecord, header_bytes};
 
@@ -60,7 +62,10 @@ fn main() {
         let expect = header_bytes(ObjectSpec::new(t, TIMESTAMP), expect_size);
         assert_eq!(&bytes[..0x20], &expect, "type {t} header mismatch");
 
-        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let mut hex = String::with_capacity(bytes.len() * 2);
+        for b in &bytes {
+            let _ = write!(hex, "{b:02x}");
+        }
         println!("{t} {hex}");
     }
 }

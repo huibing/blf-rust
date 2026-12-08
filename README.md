@@ -242,8 +242,13 @@ constraint the DLL imposes.
 ## Testing
 
 ```powershell
-cargo test                                   # 56 tests + 3 doctests, no DLL needed
+cargo test --all-targets                     # 66 tests + 3 doctests, no DLL needed
 cargo clippy --all-targets -- -D warnings
+cargo fmt --all --check
+
+# the declared MSRV is 1.85, and CI runs both it and stable, so check both
+cargo +1.85 clippy --all-targets -- -D warnings
+cargo +1.85 test --all-targets
 ```
 
 Differential tests against Vector's DLL (Windows + a CANoe installation):

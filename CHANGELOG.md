@@ -83,6 +83,14 @@ types. See the verification section of the README for the method and results.
 
 ### Fixed
 
+- `examples/encode_types` built its hex dump with `map(format!)`, which
+  `clippy::format_collect` rejects on the declared MSRV (1.85). It now appends
+  to a pre-sized `String`.
+- The `rust-version = "1.85"` declaration was already in place but never
+  exercised locally, which is how the lint above slipped through: clippy 1.99 no
+  longer ships `format_collect`. The README and test plan now call for running
+  the gate with `cargo +1.85` as well, matching what CI does.
+
 - `write_record` padded records a second time when the encoder had already
   padded them, shifting every following record by up to 3 bytes. The rule is now
   "`write_record` writes a complete record verbatim; encoders pad".

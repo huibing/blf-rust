@@ -129,8 +129,13 @@ Generated with `tools/oracle/gen_all_types.py` and `probe_write.py`.
 
 ```powershell
 # everything that does not need the DLL
-cargo test
+cargo test --all-targets
 cargo clippy --all-targets -- -D warnings
+cargo fmt --all --check
+
+# MSRV (declared in Cargo.toml, tested by CI alongside stable)
+cargo +1.85 clippy --all-targets -- -D warnings
+cargo +1.85 test --all-targets
 
 # differential runs against Vector's DLL (Windows + CANoe installation)
 python tools/oracle/roundtrip_can.py

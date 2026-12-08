@@ -19,7 +19,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         rust: [stable, 1.85]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
@@ -48,13 +48,14 @@ jobs:
     name: minimum supported rust version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.85
       - run: cargo check --all-targets
 
 # The differential tests against binlog.dll are not part of CI: they need the
 # proprietary DLL and a Windows host. Run them locally instead:
 #
-#   python tools/oracle/compare.py
+#   python tools/oracle/roundtrip_can.py
+#   python tools/oracle/compare_frames.py
 #   python tools/oracle/probe_types.py
-#   python tools/oracle/probe_index.py
+#   python tools/oracle/decoder_gap.py

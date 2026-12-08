@@ -24,13 +24,13 @@ use crate::error::{Error, Result};
 use crate::types::ObjectHeader;
 
 /// Bounds-checked little-endian reader over a record.
-struct Cursor<'a> {
+pub(crate) struct Cursor<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
 impl<'a> Cursor<'a> {
-    fn at(data: &'a [u8], pos: usize) -> Self {
+    pub(crate) fn at(data: &'a [u8], pos: usize) -> Self {
         Self { data, pos }
     }
 
@@ -50,27 +50,50 @@ impl<'a> Cursor<'a> {
         Ok(&self.data[self.pos..end])
     }
 
-    fn skip(&mut self, n: usize, what: &'static str) -> Result<()> {
+    pub(crate) fn skip(&mut self, n: usize, what: &'static str) -> Result<()> {
         self.need(n, what)?;
         self.pos += n;
         Ok(())
     }
 
-    fn u8(&mut self, what: &'static str) -> Result<u8> {
+    pub(crate) fn u8(&mut self, what: &'static str) -> Result<u8> {
         Ok(self.bytes(1, what)?[0])
     }
 
-    fn u16(&mut self, what: &'static str) -> Result<u16> {
+    pub(crate) fn u16(&mut self, what: &'static str) -> Result<u16> {
         let b = self.bytes(2, what)?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
 
-    fn u32(&mut self, what: &'static str) -> Result<u32> {
+    pub(crate) fn u32(&mut self, what: &'static str) -> Result<u32> {
         let b = self.bytes(4, what)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn bytes(&mut self, n: usize, what: &'static str) -> Result<&'a [u8]> {
+    pub(crate) fn u64(&mut self, what: &'static str) -> Result<u64> {
+        let b = self.bytes(8, what)?;
+        Ok(u64::from_le_bytes([
+            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        ]))
+    }
+
+    pub(crate) fn f64(&mut self, what: &'static str) -> Result<f64> {
+        Ok(f64::from_bits(self.u64(what)?))
+    }
+
+    pub(crate) fn i32(&mut self, what: &'static str) -> Result<i32> {
+        Ok(i32::from_le_bytes(
+            self.bytes(4, what)?.try_into().unwrap_or([0; 4]),
+        ))
+    }
+
+    pub(crate) fn i16(&mut self, what: &'static str) -> Result<i16> {
+        Ok(i16::from_le_bytes(
+            self.bytes(2, what)?.try_into().unwrap_or([0; 2]),
+        ))
+    }
+
+    pub(crate) fn bytes(&mut self, n: usize, what: &'static str) -> Result<&'a [u8]> {
         let b = self.need(n, what)?;
         self.pos += n;
         Ok(b)
@@ -99,7 +122,11 @@ const HEADER_LEN: usize = 0x20;
 
 /// Ensures the record is at least `len` bytes and returns a cursor past the
 /// object header.
-fn after_header<'a>(record: &'a [u8], len: usize, what: &'static str) -> Result<Cursor<'a>> {
+pub(crate) fn after_header<'a>(
+    record: &'a [u8],
+    len: usize,
+    what: &'static str,
+) -> Result<Cursor<'a>> {
     if record.len() < len {
         return Err(Error::Truncated {
             what,
@@ -109,6 +136,45 @@ fn after_header<'a>(record: &'a [u8], len: usize, what: &'static str) -> Result<
     }
     Ok(Cursor::at(record, HEADER_LEN))
 }
+
+/// Implements [`ObjectBody`] for a structure whose fields are a straight run of
+/// scalars after the object header.
+macro_rules! body_fields {
+    ($name:ident, $types:expr, $min:expr, $what:literal, { $( $field:ident : $kind:ident ),* $(,)? }) => {
+        impl ObjectBody for $name {
+            const TYPES: &'static [u32] = $types;
+
+            fn decode(record: &[u8]) -> Result<Self> {
+                let mut c = after_header(record, $min, $what)?;
+                Ok(Self { $( $field: c.$kind($what)? ),* })
+            }
+        }
+    };
+}
+
+/// Reads a variable-length payload that follows the fixed part.
+pub(crate) fn payload_at(
+    record: &[u8],
+    offset: usize,
+    length: usize,
+    what: &'static str,
+) -> Result<Vec<u8>> {
+    let end = offset.checked_add(length).ok_or(Error::Truncated {
+        what,
+        expected: offset,
+        available: record.len(),
+    })?;
+    if end > record.len() {
+        return Err(Error::Truncated {
+            what,
+            expected: end,
+            available: record.len(),
+        });
+    }
+    Ok(record[offset..end].to_vec())
+}
+
+pub(crate) use body_fields;
 
 /// A CAN message (type 1), 48 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -867,6 +933,95 @@ impl ObjectBody for SystemVariable {
     }
 }
 
+/// The LIN family (types 11–21, 42, 43, 54, 57–64, 75, 87–89, 105).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Lin {
+    /// Type 11.
+    Message(crate::body_bus::LinMessage),
+    /// Type 12.
+    CrcError(crate::body_bus::LinCrcError),
+    /// Type 13.
+    DlcInfo(crate::body_bus::LinDlcInfo),
+    /// Type 14.
+    ReceiveError(crate::body_bus::LinReceiveError),
+    /// Type 15.
+    SendError(crate::body_bus::LinSendError),
+    /// Type 16.
+    SlaveTimeout(crate::body_bus::LinSlaveTimeout),
+    /// Type 17.
+    SchedulerModeChange(crate::body_bus::LinSchedulerModeChange),
+    /// Type 18.
+    SyncError(crate::body_bus::LinSyncError),
+    /// Type 19.
+    Baudrate(crate::body_bus::LinBaudrateEvent),
+    /// Type 20.
+    SleepMode(crate::body_bus::LinSleepModeEvent),
+    /// Type 21.
+    Wakeup(crate::body_bus::LinWakeupEvent),
+    /// Type 42.
+    ChecksumInfo(crate::body_bus::LinChecksumInfo),
+    /// Type 43.
+    Spike(crate::body_bus::LinSpikeEvent),
+    /// Type 54.
+    Statistic(crate::body_bus::LinStatistic),
+    /// Type 57.
+    Message2(crate::body_bus::LinMessage2),
+    /// Type 58.
+    SendError2(crate::body_bus::LinSendError2),
+    /// Type 59.
+    SyncError2(crate::body_bus::LinSyncError2),
+    /// Type 60.
+    CrcError2(crate::body_bus::LinCrcError2),
+    /// Type 61.
+    ReceiveError2(crate::body_bus::LinReceiveError2),
+    /// Type 62.
+    Wakeup2(crate::body_bus::LinWakeupEvent2),
+    /// Type 63.
+    Spike2(crate::body_bus::LinSpikeEvent2),
+    /// Type 64.
+    LongDomSignal(crate::body_bus::LinLongDomSignal),
+    /// Type 75.
+    LongDomSignal2(crate::body_bus::LinLongDomSignal2),
+    /// Type 87.
+    UnexpectedWakeup(crate::body_bus::LinUnexpectedWakeup),
+    /// Type 88.
+    ShortOrSlowResponse(crate::body_bus::LinShortOrSlowResponse),
+    /// Type 89.
+    Disturbance(crate::body_bus::LinDisturbanceEvent),
+    /// Type 105.
+    ShortOrSlowResponse2(crate::body_bus::LinShortOrSlowResponse2),
+}
+
+/// The Ethernet, WLAN and AFDX family (types 93, 94, 97, 98, 102, 103, 106,
+/// 107, 109, 114, 120–123).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ethernet {
+    /// Type 93.
+    WlanFrame(crate::body_bus::WlanFrame),
+    /// Type 94.
+    WlanStatistic(crate::body_bus::WlanStatistic),
+    /// Type 97.
+    AfdxFrame(crate::body_bus::AfdxFrame),
+    /// Type 98.
+    AfdxStatistic(crate::body_bus::AfdxStatistic),
+    /// Type 102.
+    RxError(crate::body_bus::EthernetRxError),
+    /// Type 103.
+    Status(crate::body_bus::EthernetStatus),
+    /// Type 106.
+    AfdxStatus(crate::body_bus::AfdxStatus),
+    /// Type 107.
+    AfdxBusStatistic(crate::body_bus::AfdxBusStatistic),
+    /// Type 109.
+    AfdxErrorEvent(crate::body_bus::AfdxErrorEvent),
+    /// Type 114.
+    Statistic(crate::body_bus::EthernetStatistic),
+    /// Types 120 and 121.
+    FrameEx(crate::body_bus::EthernetFrameEx),
+    /// Types 122 and 123.
+    ErrorEx(crate::body_bus::EthernetErrorEx),
+}
+
 /// A decoded object body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decoded {
@@ -886,6 +1041,12 @@ pub enum Decoded {
     CanDriverErrorExt(CanDriverErrorExt),
     /// Type 104.
     CanFdErrorFrame64(CanFdErrorFrame64),
+    /// Types 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 42, 43, 54, 57, 58,
+    /// 59, 60, 61, 62, 63, 64, 75, 87, 88, 89 and 105: the LIN family.
+    Lin(Lin),
+    /// Types 93, 94, 97, 98, 102, 103, 106, 107, 109, 114, 120, 121, 122 and
+    /// 123: the Ethernet, WLAN and AFDX family.
+    Ethernet(Ethernet),
     /// Type 4: CAN driver statistics.
     CanDriverStatistic(CanDriverStatistic),
     /// Type 31: CAN driver error.
@@ -939,12 +1100,54 @@ pub const SUPPORTED_TYPES: &[u32] = &[
     100, // CAN_FD_MESSAGE
     101, // CAN_FD_MESSAGE_64
     104, // CAN_FD_ERROR_64
+    11,  // LIN_MESSAGE
+    12,  // LIN_CRC_ERROR
+    13,  // LIN_DLC_INFO
+    14,  // LIN_RCV_ERROR
+    15,  // LIN_SND_ERROR
+    16,  // LIN_SLV_TIMEOUT
+    17,  // LIN_SCHED_MODCH
+    18,  // LIN_SYN_ERROR
+    19,  // LIN_BAUDRATE
+    20,  // LIN_SLEEP
+    21,  // LIN_WAKEUP
+    42,  // LIN_CHECKSUM_INFO
+    43,  // LIN_SPIKE_EVENT
+    54,  // LIN_STATISTIC
+    57,  // LIN_MESSAGE2
+    58,  // LIN_SND_ERROR2
+    59,  // LIN_SYN_ERROR2
+    60,  // LIN_CRC_ERROR2
+    61,  // LIN_RCV_ERROR2
+    62,  // LIN_WAKEUP2
+    63,  // LIN_SPIKE_EVENT2
+    64,  // LIN_LONG_DOM_SIG
+    75,  // LIN_LONG_DOM_SIG2
+    87,  // LIN_UNEXPECTED_WAKEUP
+    88,  // LIN_SHORT_OR_SLOW_RESPONSE
+    89,  // LIN_DISTURBANCE_EVENT
+    105, // LIN_SHORT_OR_SLOW_RESPONSE2
+    93,  // WLAN_FRAME
+    94,  // WLAN_STATISTIC
+    97,  // AFDX_FRAME
+    98,  // AFDX_STATISTIC
+    102, // ETHERNET_RX_ERROR
+    103, // ETHERNET_STATUS
+    106, // AFDX_STATUS
+    107, // AFDX_BUS_STATISTIC
+    109, // AFDX_ERROR_EVENT
+    114, // ETHERNET_STATISTIC
+    120, // ETHERNET_FRAME_EX
+    121, // ETHERNET_FRAME_FORWARDED
+    122, // ETHERNET_ERROR_EX
+    123, // ETHERNET_ERROR_FORWARDED
 ];
 
 /// Decodes a record, dispatching on `header.object_type`.
 ///
 /// # Errors
 /// Propagates [`Error::Truncated`] when the record is too short for its type.
+#[allow(clippy::too_many_lines)]
 pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
     let t = header.object_type;
     Ok(match t {
@@ -958,6 +1161,113 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
         74 => Decoded::CanDriverErrorExt(CanDriverErrorExt::decode(record)?),
         86 => Decoded::CanMessage2(CanMessage2::decode(record)?),
         104 => Decoded::CanFdErrorFrame64(CanFdErrorFrame64::decode(record)?),
+        11 => Decoded::Lin(Lin::Message(crate::body_bus::LinMessage::decode(record)?)),
+        12 => Decoded::Lin(Lin::CrcError(crate::body_bus::LinCrcError::decode(record)?)),
+        13 => Decoded::Lin(Lin::DlcInfo(crate::body_bus::LinDlcInfo::decode(record)?)),
+        14 => Decoded::Lin(Lin::ReceiveError(crate::body_bus::LinReceiveError::decode(
+            record,
+        )?)),
+        15 => Decoded::Lin(Lin::SendError(crate::body_bus::LinSendError::decode(
+            record,
+        )?)),
+        16 => Decoded::Lin(Lin::SlaveTimeout(crate::body_bus::LinSlaveTimeout::decode(
+            record,
+        )?)),
+        17 => Decoded::Lin(Lin::SchedulerModeChange(
+            crate::body_bus::LinSchedulerModeChange::decode(record)?,
+        )),
+        18 => Decoded::Lin(Lin::SyncError(crate::body_bus::LinSyncError::decode(
+            record,
+        )?)),
+        19 => Decoded::Lin(Lin::Baudrate(crate::body_bus::LinBaudrateEvent::decode(
+            record,
+        )?)),
+        20 => Decoded::Lin(Lin::SleepMode(crate::body_bus::LinSleepModeEvent::decode(
+            record,
+        )?)),
+        21 => Decoded::Lin(Lin::Wakeup(crate::body_bus::LinWakeupEvent::decode(
+            record,
+        )?)),
+        42 => Decoded::Lin(Lin::ChecksumInfo(crate::body_bus::LinChecksumInfo::decode(
+            record,
+        )?)),
+        43 => Decoded::Lin(Lin::Spike(crate::body_bus::LinSpikeEvent::decode(record)?)),
+        54 => Decoded::Lin(Lin::Statistic(crate::body_bus::LinStatistic::decode(
+            record,
+        )?)),
+        57 => Decoded::Lin(Lin::Message2(crate::body_bus::LinMessage2::decode(record)?)),
+        58 => Decoded::Lin(Lin::SendError2(crate::body_bus::LinSendError2::decode(
+            record,
+        )?)),
+        59 => Decoded::Lin(Lin::SyncError2(crate::body_bus::LinSyncError2::decode(
+            record,
+        )?)),
+        60 => Decoded::Lin(Lin::CrcError2(crate::body_bus::LinCrcError2::decode(
+            record,
+        )?)),
+        61 => Decoded::Lin(Lin::ReceiveError2(
+            crate::body_bus::LinReceiveError2::decode(record)?,
+        )),
+        62 => Decoded::Lin(Lin::Wakeup2(crate::body_bus::LinWakeupEvent2::decode(
+            record,
+        )?)),
+        63 => Decoded::Lin(Lin::Spike2(crate::body_bus::LinSpikeEvent2::decode(
+            record,
+        )?)),
+        64 => Decoded::Lin(Lin::LongDomSignal(
+            crate::body_bus::LinLongDomSignal::decode(record)?,
+        )),
+        75 => Decoded::Lin(Lin::LongDomSignal2(
+            crate::body_bus::LinLongDomSignal2::decode(record)?,
+        )),
+        87 => Decoded::Lin(Lin::UnexpectedWakeup(
+            crate::body_bus::LinUnexpectedWakeup::decode(record)?,
+        )),
+        88 => Decoded::Lin(Lin::ShortOrSlowResponse(
+            crate::body_bus::LinShortOrSlowResponse::decode(record)?,
+        )),
+        89 => Decoded::Lin(Lin::Disturbance(
+            crate::body_bus::LinDisturbanceEvent::decode(record)?,
+        )),
+        105 => Decoded::Lin(Lin::ShortOrSlowResponse2(
+            crate::body_bus::LinShortOrSlowResponse2::decode(record)?,
+        )),
+        93 => Decoded::Ethernet(Ethernet::WlanFrame(crate::body_bus::WlanFrame::decode(
+            record,
+        )?)),
+        94 => Decoded::Ethernet(Ethernet::WlanStatistic(
+            crate::body_bus::WlanStatistic::decode(record)?,
+        )),
+        97 => Decoded::Ethernet(Ethernet::AfdxFrame(crate::body_bus::AfdxFrame::decode(
+            record,
+        )?)),
+        98 => Decoded::Ethernet(Ethernet::AfdxStatistic(
+            crate::body_bus::AfdxStatistic::decode(record)?,
+        )),
+        102 => Decoded::Ethernet(Ethernet::RxError(crate::body_bus::EthernetRxError::decode(
+            record,
+        )?)),
+        103 => Decoded::Ethernet(Ethernet::Status(crate::body_bus::EthernetStatus::decode(
+            record,
+        )?)),
+        106 => Decoded::Ethernet(Ethernet::AfdxStatus(crate::body_bus::AfdxStatus::decode(
+            record,
+        )?)),
+        107 => Decoded::Ethernet(Ethernet::AfdxBusStatistic(
+            crate::body_bus::AfdxBusStatistic::decode(record)?,
+        )),
+        109 => Decoded::Ethernet(Ethernet::AfdxErrorEvent(
+            crate::body_bus::AfdxErrorEvent::decode(record)?,
+        )),
+        114 => Decoded::Ethernet(Ethernet::Statistic(
+            crate::body_bus::EthernetStatistic::decode(record)?,
+        )),
+        120 | 121 => Decoded::Ethernet(Ethernet::FrameEx(
+            crate::body_bus::EthernetFrameEx::decode(record)?,
+        )),
+        122 | 123 => Decoded::Ethernet(Ethernet::ErrorEx(
+            crate::body_bus::EthernetErrorEx::decode(record)?,
+        )),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),
         71 => Decoded::EthernetFrame(EthernetFrame::decode(record)?),

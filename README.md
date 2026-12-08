@@ -158,7 +158,7 @@ nothing; the comparison masks exactly those bytes.
 | Compressed containers | different bytes, identical content | the DLL links zlib 1.2.3, this crate uses miniz_oxide |
 | Uninitialised fields | zeros here, stack garbage there | see above; deliberate |
 | Corrupt input | returns an error | the DLL resynchronises on a best-effort basis |
-| Object types | 20 of 129 have typed decoders (all of CAN) | the rest are exposed as raw record bytes |
+| Object types | 61 of 129 have typed decoders (all of CAN, LIN and Ethernet) | the rest are exposed as raw record bytes |
 
 Stored (uncompressed) output is byte-identical to the DLL apart from the
 uninitialised regions, which is what the 100-frame round trip above demonstrates.
@@ -189,12 +189,14 @@ while let Some(obj) = file.next_object()? {
 and `seek_time(ns)` to jump to the first object at or after a timestamp.
 `position()` / `set_restore_point()` mirror `BLMoveToRestorePoint`.
 
-Typed decoders cover the whole CAN family — messages (the 48-byte type 1 and the
-56-byte type 86 that current CANoe versions write), error and overload frames,
-extended error frames, driver statistics, errors, hardware sync and CAN FD — plus
-environment variables, application text, Ethernet frames, system variables and
-event comments. Anything else decodes to `Decoded::Raw` with the record bytes
-intact; `tools/oracle/decoder_gap.py` reports what is missing.
+Typed decoders cover 61 of the 129 object types declared in `binlog_objects.h`:
+the whole CAN family (messages, error and overload frames, driver statistics,
+errors, hardware sync, CAN FD), the whole LIN family (messages, all error and
+event types, statistics, disturbance and long-dominant-signal records), and the
+Ethernet / WLAN / AFDX family (frames, errors, link status, statistics), plus
+environment variables, application text, system variables and event comments.
+Anything else decodes to `Decoded::Raw` with the record bytes intact;
+`tools/oracle/decoder_gap.py` reports what is missing.
 
 ### Writing
 

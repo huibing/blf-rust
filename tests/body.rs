@@ -222,9 +222,9 @@ fn unknown_types_decode_to_raw() {
         },
     )
     .expect("writer");
-    // Type 11 (LIN message) has no typed decoder in this crate.
+    // Type 22 (MOST spy) has no typed decoder in this crate.
     let mut rec = vec![0u8; 40];
-    rec[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(11, 1), 40));
+    rec[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(22, 1), 40));
     w.write_record(&rec).expect("write");
     let bytes = w.finish().expect("finish").into_inner();
 
@@ -535,5 +535,116 @@ fn decodes_the_remaining_can_family() {
             assert_eq!(m.payload(), &[0xAB; 12]);
         }
         other => panic!("expected CAN FD error frame, got {other:?}"),
+    }
+}
+
+#[test]
+fn decodes_lin_message() {
+    let mut rec = vec![0u8; 52];
+    rec[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(11, 7), 52));
+    rec[0x20..0x22].copy_from_slice(&2u16.to_le_bytes());
+    rec[0x22] = 0x15; // id
+    rec[0x23] = 8; // dlc
+    rec[0x24..0x2c].copy_from_slice(b"LIN12345");
+    rec[0x30..0x32].copy_from_slice(&0xBEEFu16.to_le_bytes());
+    rec[0x32] = 1; // dir
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    w.write_record(&rec).expect("write");
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::Lin(blf::Lin::Message(m)) => {
+            assert_eq!(m.channel, 2);
+            assert_eq!(m.id, 0x15);
+            assert_eq!(m.dlc, 8);
+            assert_eq!(&m.data, b"LIN12345");
+            assert_eq!(m.crc, 0xBEEF);
+            assert_eq!(m.dir, 1);
+        }
+        other => panic!("expected LIN message, got {other:?}"),
+    }
+}
+
+#[test]
+fn decodes_ethernet_and_wlan_frames() {
+    // Type 120: fixed part 0x40, payload follows.
+    let payload = b"ETHERNET-PAYLOAD-0123";
+    let mut ex = vec![0u8; 0x40 + payload.len()];
+    let ex_len = ex.len();
+    ex[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(120, 8), ex_len));
+    ex[0x20..0x22].copy_from_slice(&0x1Eu16.to_le_bytes()); // struct length
+    ex[0x24..0x26].copy_from_slice(&3u16.to_le_bytes()); // channel
+    ex[0x26..0x28].copy_from_slice(&9u16.to_le_bytes()); // hardware channel
+    ex[0x34..0x36].copy_from_slice(&1u16.to_le_bytes()); // dir
+    ex[0x36..0x38].copy_from_slice(&(payload.len() as u16).to_le_bytes());
+    ex[0x40..].copy_from_slice(payload);
+
+    // Type 93: fixed part 0x30, length at 0x2a.
+    let wlan_payload = b"WLAN-FRAME-BYTES";
+    let mut wlan = vec![0u8; 0x30 + wlan_payload.len()];
+    let wlan_len = wlan.len();
+    wlan[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(93, 9), wlan_len));
+    wlan[0x20..0x22].copy_from_slice(&4u16.to_le_bytes());
+    wlan[0x26..0x28].copy_from_slice(&(-42i16).to_le_bytes());
+    wlan[0x2a..0x2c].copy_from_slice(&(wlan_payload.len() as u16).to_le_bytes());
+    wlan[0x30..].copy_from_slice(wlan_payload);
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    w.write_record(&ex).expect("ex");
+    w.write_record(&wlan).expect("wlan");
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::Ethernet(blf::Ethernet::FrameEx(m)) => {
+            assert_eq!(m.channel, 3);
+            assert_eq!(m.hardware_channel, 9);
+            assert_eq!(m.dir, 1);
+            assert_eq!(m.frame_length as usize, payload.len());
+            assert_eq!(m.frame, payload);
+        }
+        other => panic!("expected Ethernet frame ex, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::Ethernet(blf::Ethernet::WlanFrame(m)) => {
+            assert_eq!(m.channel, 4);
+            assert_eq!(m.signal_strength, -42);
+            assert_eq!(m.frame, wlan_payload);
+        }
+        other => panic!("expected WLAN frame, got {other:?}"),
     }
 }

@@ -56,6 +56,7 @@
 #![allow(clippy::missing_errors_doc)]
 
 pub mod body;
+pub mod body_bus;
 pub mod error;
 pub mod options;
 pub mod reader;
@@ -66,8 +67,18 @@ pub mod writer;
 pub use body::{
     AppText, CanDriverError, CanDriverErrorExt, CanDriverHwSync, CanDriverStatistic, CanErrorFrame,
     CanErrorFrameExt, CanFdErrorFrame64, CanFdExtFrameData, CanFdMessage64, CanMessage,
-    CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, EthernetFrame,
-    EventComment, ObjectBody, SUPPORTED_TYPES, SystemVariable,
+    CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, Ethernet, EthernetFrame,
+    EventComment, Lin, ObjectBody, SUPPORTED_TYPES, SystemVariable,
+};
+pub use body_bus::{
+    AfdxBusStatistic, AfdxErrorEvent, AfdxFrame, AfdxStatistic, AfdxStatus, EthernetErrorEx,
+    EthernetFrameEx, EthernetRxError, EthernetStatistic, EthernetStatus, LinBaudrateEvent,
+    LinChecksumInfo, LinCrcError, LinCrcError2, LinDisturbanceEvent, LinDlcInfo, LinLongDomSignal,
+    LinLongDomSignal2, LinMessage, LinMessage2, LinReceiveError, LinReceiveError2,
+    LinSchedulerModeChange, LinSendError, LinSendError2, LinShortOrSlowResponse,
+    LinShortOrSlowResponse2, LinSlaveTimeout, LinSleepModeEvent, LinSpikeEvent, LinSpikeEvent2,
+    LinStatistic, LinSyncError, LinSyncError2, LinUnexpectedWakeup, LinWakeupEvent,
+    LinWakeupEvent2, WlanFrame, WlanStatistic,
 };
 pub use error::{Error, Result};
 pub use options::{METADATA_CHUNK, Metadata, OptionValue, ProviderOptions};

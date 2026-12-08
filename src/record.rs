@@ -450,6 +450,40 @@ pub fn can_message(
     r
 }
 
+/// Builds a `VBLCANMessage2` record (type 86), 56 bytes.
+///
+/// This is the layout current CANoe versions write by default; [`can_message`]
+/// produces the older 48-byte form. Both carry the same eight payload bytes, but
+/// this one also records the frame duration and bit count.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn can_message2(
+    spec: ObjectSpec,
+    channel: u16,
+    flags: u8,
+    dlc: u8,
+    id: u32,
+    data: &[u8],
+    frame_length: u32,
+    bit_count: u8,
+) -> Vec<u8> {
+    let mut r = Vec::with_capacity(56);
+    r.extend_from_slice(&header_bytes(spec, 56));
+    r.extend_from_slice(&channel.to_le_bytes());
+    r.push(flags);
+    r.push(dlc);
+    r.extend_from_slice(&id.to_le_bytes());
+    let mut d = [0u8; 8];
+    let n = data.len().min(8);
+    d[..n].copy_from_slice(&data[..n]);
+    r.extend_from_slice(&d);
+    r.extend_from_slice(&frame_length.to_le_bytes());
+    r.push(bit_count);
+    r.push(0); // mReserved1
+    r.extend_from_slice(&0u16.to_le_bytes()); // mReserved2
+    r
+}
+
 /// Builds a `VBLCANFDMessage64` record (types 100/101).
 ///
 /// The record is the **full 144-byte structure** written verbatim, not a

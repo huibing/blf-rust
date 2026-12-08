@@ -64,8 +64,9 @@ pub mod types;
 pub mod writer;
 
 pub use body::{
-    AppText, CanErrorFrame, CanFdExtFrameData, CanFdMessage64, CanMessage, Decoded, EnvValue,
-    EnvironmentVariable, EthernetFrame, EventComment, ObjectBody, SystemVariable,
+    AppText, CanDriverError, CanDriverStatistic, CanErrorFrame, CanFdExtFrameData, CanFdMessage64,
+    CanMessage, CanMessage2, Decoded, EnvValue, EnvironmentVariable, EthernetFrame, EventComment,
+    ObjectBody, SystemVariable,
 };
 pub use error::{Error, Result};
 pub use options::{METADATA_CHUNK, Metadata, OptionValue, ProviderOptions};

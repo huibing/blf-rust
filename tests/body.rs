@@ -6,7 +6,9 @@
 use std::io::Cursor;
 
 use blf::body::{CanFdMessage64, ObjectBody};
-use blf::record::{can_fd_message64, can_message, env_var, ethernet_frame, event_comment};
+use blf::record::{
+    can_fd_message64, can_message, can_message2, env_var, ethernet_frame, event_comment,
+};
 use blf::{BlfFile, BlfWriter, Decoded, EnvValue, ObjectSpec, WriteOptions};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -220,9 +222,9 @@ fn unknown_types_decode_to_raw() {
         },
     )
     .expect("writer");
-    // Type 4 (CAN_STATISTIC) has no typed decoder in this crate.
+    // Type 11 (LIN message) has no typed decoder in this crate.
     let mut rec = vec![0u8; 40];
-    rec[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(4, 1), 40));
+    rec[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(11, 1), 40));
     w.write_record(&rec).expect("write");
     let bytes = w.finish().expect("finish").into_inner();
 
@@ -292,4 +294,119 @@ fn header2_exposes_the_original_timestamp() {
     let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
     let obj = f.next_object().expect("o").expect("some");
     assert_eq!(obj.original_timestamp(), Some(0x5566_7788));
+}
+
+#[test]
+fn decodes_can_message2() {
+    // Type 86 is what current CANoe versions write; the payload fields are the
+    // same as type 1 plus frame timing.
+    let rec = can_message2(
+        ObjectSpec::new(86, 4242),
+        3,
+        1,
+        6,
+        0x18D_A5F0,
+        b"ABCDEF",
+        2000,
+        111,
+    );
+    assert_eq!(rec.len(), 56);
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 6,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    w.write_record(&rec).expect("write");
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanMessage2(m) => {
+            assert_eq!(m.channel, 3);
+            assert_eq!(m.flags, 1);
+            assert_eq!(m.dlc, 6);
+            assert_eq!(m.id, 0x18D_A5F0);
+            assert_eq!(&m.data[..6], b"ABCDEF");
+            assert_eq!(m.frame_length, 2000);
+            assert_eq!(m.bit_count, 111);
+        }
+        other => panic!("expected CAN message 2, got {other:?}"),
+    }
+}
+
+#[test]
+fn decodes_can_driver_statistic_and_error() {
+    // Both are fixed-size records with no variable part.
+    let mut stat = vec![0u8; 60];
+    stat[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(4, 1), 60));
+    stat[0x20..0x22].copy_from_slice(&2u16.to_le_bytes()); // channel
+    stat[0x22..0x24].copy_from_slice(&420u16.to_le_bytes()); // bus load
+    stat[0x24..0x28].copy_from_slice(&11u32.to_le_bytes());
+    stat[0x28..0x2c].copy_from_slice(&22u32.to_le_bytes());
+    stat[0x2c..0x30].copy_from_slice(&33u32.to_le_bytes());
+    stat[0x30..0x34].copy_from_slice(&44u32.to_le_bytes());
+    stat[0x34..0x38].copy_from_slice(&55u32.to_le_bytes());
+    stat[0x38..0x3c].copy_from_slice(&66u32.to_le_bytes());
+
+    let mut err = vec![0u8; 40];
+    err[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(31, 2), 40));
+    err[0x20..0x22].copy_from_slice(&1u16.to_le_bytes());
+    err[0x22] = 7;
+    err[0x23] = 9;
+    err[0x24..0x28].copy_from_slice(&0xDEAD_BEEFu32.to_le_bytes());
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    w.write_record(&stat).expect("stat");
+    w.write_record(&err).expect("err");
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanDriverStatistic(s) => {
+            assert_eq!((s.channel, s.bus_load), (2, 420));
+            assert_eq!(s.standard_data_frames, 11);
+            assert_eq!(s.extended_data_frames, 22);
+            assert_eq!(s.standard_remote_frames, 33);
+            assert_eq!(s.extended_remote_frames, 44);
+            assert_eq!(s.error_frames, 55);
+            assert_eq!(s.overload_frames, 66);
+        }
+        other => panic!("expected CAN driver statistic, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::CanDriverError(e) => {
+            assert_eq!((e.channel, e.tx_errors, e.rx_errors), (1, 7, 9));
+            assert_eq!(e.error_code, 0xDEAD_BEEF);
+        }
+        other => panic!("expected CAN driver error, got {other:?}"),
+    }
 }

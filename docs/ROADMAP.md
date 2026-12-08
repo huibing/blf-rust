@@ -16,7 +16,7 @@ What is implemented, what is verified, and what is left.
 | Seek by timestamp | serialized index plus sequential fallback, progress callback |
 | Restore points | position, move, clear |
 | Metadata | reassembly of `BLWriteMetadata` blobs |
-| Typed decoding | CAN, CAN error, CAN FD, env vars, app text, Ethernet, sys vars, comments |
+| Typed decoding | CAN (types 1 and 86), CAN error, CAN driver statistics and errors, CAN FD, env vars, app text, Ethernet, sys vars, comments |
 
 ### Writing
 
@@ -53,8 +53,9 @@ Details and commands: [`TEST-PLAN.md`](TEST-PLAN.md) and the README.
    event names are `eStreamInit`, `eStreamConnected` and `eStreamBroken`, and the
    callback only fires for remote streams, which is why it is hard to exercise
    without a server.
-2. **Typed decoding for the remaining object types.** 8 families are covered;
-   the other ~119 types are exposed as raw record bytes through `Object::data`.
+2. **Typed decoding for the remaining object types.** 11 families are covered;
+   the others (LIN, FlexRay, MOST, WLAN, …) are exposed as raw record bytes
+   through `Object::data`.
    Adding one is mechanical: a struct plus a decoder in `src/body.rs`.
 3. **Typed encoders for the less common layouts.** `BlobRecord` already covers
    every variable-length type; the convenience wrappers exist for the common

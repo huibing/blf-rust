@@ -55,6 +55,10 @@ Frame `i` is defined once in the harness — timestamp `(i+1)*1000`, channel
 every field of every frame is compared against it. The two files' decompressed
 object streams are compared byte for byte as well.
 
+`roundtrip_can.py --file <path>` applies the same field comparison to an
+existing log, whichever CAN layout it uses (type 1 or type 86), and is the way to
+check a real measurement against the DLL.
+
 ### L3 — frame by frame over a corpus
 
 `tools/oracle/compare_frames.py`. Both sides parse the same file and emit one

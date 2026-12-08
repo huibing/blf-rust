@@ -58,6 +58,22 @@ class CANMSG(C.Structure):
 assert C.sizeof(CANMSG) == 48, C.sizeof(CANMSG)
 
 
+class CANMSG2(C.Structure):
+    """`VBLCANMessage2`, 56 bytes: the layout current CANoe versions write."""
+
+    _pack_ = 8
+    _fields_ = CANMSG._fields_[:-1] + [
+        ("data", C.c_uint8 * 8),
+        ("frameLength", C.c_uint32),
+        ("bitCount", C.c_uint8),
+        ("reserved1", C.c_uint8),
+        ("reserved2", C.c_uint16),
+    ]
+
+
+assert C.sizeof(CANMSG2) == 56, C.sizeof(CANMSG2)
+
+
 def expected(i):
     """Frame `i`, identical to `examples/write_frames.rs`."""
     data = bytes(((i * 7 + k * 13) & 0xFF) for k in range(8))
@@ -72,6 +88,7 @@ def open_dll():
     bl.BLCloseHandle.argtypes = [C.c_void_p]
     bl.BLPeekObject.argtypes = [C.c_void_p, C.c_void_p]
     bl.BLReadObjectSecure.argtypes = [C.c_void_p, C.c_void_p, C.c_size_t]
+    bl.BLSkipObject.argtypes = [C.c_void_p, C.c_void_p]
     bl.BLWriteObject.argtypes = [C.c_void_p, C.c_void_p]
     bl.BLSetWriteOptions.argtypes = [C.c_void_p, C.c_uint32, C.c_uint32]
     bl.BLSetApplication.argtypes = [C.c_void_p] + [C.c_ubyte] * 4
@@ -102,6 +119,33 @@ def dll_read(path):
                 raise RuntimeError("BLReadObjectSecure failed at frame %d" % len(frames))
             if msg.objectType != 1:
                 continue
+            frames.append(dict(ts=msg.objectTimeStamp, channel=msg.channel,
+                               flags=msg.flags, dlc=msg.dlc, id=msg.id,
+                               data=bytes(msg.data)))
+    finally:
+        bl.BLCloseHandle(h)
+    return frames
+
+
+def dll_read_any(path):
+    """Reads every CAN message with the DLL, whichever layout the file uses."""
+    bl = open_dll()
+    h = bl.BLCreateFile(path.encode(), GENERIC_READ)
+    if not h:
+        raise RuntimeError("BLCreateFile failed for %s" % path)
+    frames = []
+    try:
+        hdr = (C.c_ubyte * 64)()
+        while bl.BLPeekObject(h, hdr):
+            obj_type = struct.unpack_from("<I", bytes(hdr), 12)[0]
+            cls = {1: CANMSG, 86: CANMSG2}.get(obj_type)
+            if cls is None:
+                bl.BLSkipObject(h, hdr)
+                continue
+            msg = cls()
+            C.memmove(C.byref(msg), hdr, 16)
+            if not bl.BLReadObjectSecure(h, C.byref(msg), C.sizeof(cls)):
+                raise RuntimeError("BLReadObjectSecure failed at frame %d" % len(frames))
             frames.append(dict(ts=msg.objectTimeStamp, channel=msg.channel,
                                flags=msg.flags, dlc=msg.dlc, id=msg.id,
                                data=bytes(msg.data)))
@@ -204,7 +248,37 @@ def compare(label, frames, expected_count=COUNT):
     return True
 
 
+def compare_file(path):
+    """Compares the decoded CAN messages of an existing file, frame by frame."""
+    print("\n== %s" % path)
+    mine = rust_read(path)
+    theirs = dll_read_any(path)
+    print("  %d messages: rust %d, dll %d" % (max(len(mine), len(theirs)), len(mine), len(theirs)))
+    if len(mine) != len(theirs):
+        print("  FAILED: frame count differs")
+        return False
+    for i, (a, b) in enumerate(zip(mine, theirs)):
+        for field in ("ts", "channel", "flags", "dlc", "id", "data"):
+            if a[field] != b[field]:
+                print("  FAILED at frame %d, field %s" % (i, field))
+                print("     rust %r" % (a[field],))
+                print("     dll  %r" % (b[field],))
+                return False
+    print("  all %d messages match (ts/channel/flags/dlc/id/data)" % len(mine))
+    return True
+
+
 def main(argv):
+    if "--file" in argv:
+        i = argv.index("--file")
+        path = argv[i + 1] if i + 1 < len(argv) else None
+        if not path or not os.path.exists(path):
+            print("usage: roundtrip_can.py --file <file.blf>", file=sys.stderr)
+            return 2
+        ok = compare_file(os.path.abspath(path))
+        print("\n%s" % ("messages match" if ok else "MISMATCH"))
+        return 0 if ok else 1
+
     only_rust = "--rust" in argv
     only_dll = "--dll" in argv
     tmp = tempfile.mkdtemp(prefix="blf-roundtrip-")

@@ -33,24 +33,29 @@ fn main() -> ExitCode {
     loop {
         match f.next_object() {
             Ok(Some(obj)) => {
-                if let Decoded::CanMessage(m) = match obj.decode() {
-                    Ok(d) => d,
+                // Type 1 and type 86 carry the same eight payload bytes; newer
+                // CANoe versions write type 86.
+                let message = match obj.decode() {
+                    Ok(Decoded::CanMessage(m)) => Some((m.channel, m.flags, m.dlc, m.id, m.data)),
+                    Ok(Decoded::CanMessage2(m)) => Some((m.channel, m.flags, m.dlc, m.id, m.data)),
+                    Ok(_) => None,
                     Err(e) => {
                         eprintln!("decode failed at frame {index}: {e}");
                         return ExitCode::FAILURE;
                     }
-                } {
+                };
+                if let Some((channel, flags, dlc, id, data8)) = message {
                     let mut data = String::with_capacity(16);
-                    for b in m.data {
+                    for b in data8 {
                         let _ = write!(data, "{b:02x}");
                     }
                     println!(
                         "{index} {} {} {} {} {:#x} {}",
                         u64::from_le_bytes(obj.data[0x18..0x20].try_into().unwrap_or([0u8; 8])),
-                        m.channel,
-                        m.flags,
-                        m.dlc,
-                        m.id,
+                        channel,
+                        flags,
+                        dlc,
+                        id,
                         data
                     );
                     index += 1;

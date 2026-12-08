@@ -146,6 +146,61 @@ impl ObjectBody for CanMessage {
     }
 }
 
+/// A CAN message with timing information (type 86), 56 bytes.
+///
+/// This is the layout current CANoe versions write by default; type 1 is the
+/// older, shorter form. Both carry the same eight payload bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanMessage2 {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction and RTR flag.
+    pub flags: u8,
+    /// Data length code.
+    pub dlc: u8,
+    /// CAN identifier.
+    pub id: u32,
+    /// Payload; only the first `dlc` bytes are meaningful.
+    pub data: [u8; 8],
+    /// Frame duration in ns, excluding inter-frame space and end-of-frame bits.
+    pub frame_length: u32,
+    /// Complete frame length in bits.
+    pub bit_count: u8,
+    /// Reserved byte.
+    pub reserved1: u8,
+    /// Reserved word.
+    pub reserved2: u16,
+}
+
+impl ObjectBody for CanMessage2 {
+    const TYPES: &'static [u32] = &[86];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 56, "CAN message 2")?;
+        let channel = c.u16("CAN message 2")?;
+        let flags = c.u8("CAN message 2")?;
+        let dlc = c.u8("CAN message 2")?;
+        let id = c.u32("CAN message 2")?;
+        let mut data = [0u8; 8];
+        data.copy_from_slice(c.bytes(8, "CAN message 2")?);
+        let frame_length = c.u32("CAN message 2")?;
+        let bit_count = c.u8("CAN message 2")?;
+        let reserved1 = c.u8("CAN message 2")?;
+        let reserved2 = c.u16("CAN message 2")?;
+        Ok(Self {
+            channel,
+            flags,
+            dlc,
+            id,
+            data,
+            frame_length,
+            bit_count,
+            reserved1,
+            reserved2,
+        })
+    }
+}
+
 /// A CAN error frame (type 2), 36 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CanErrorFrame {
@@ -278,6 +333,72 @@ impl CanFdMessage64 {
     pub fn payload(&self) -> &[u8] {
         let n = (self.valid_data_bytes as usize).min(self.data.len());
         &self.data[..n]
+    }
+}
+
+/// CAN driver statistics (type 4), 60 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanDriverStatistic {
+    /// Application channel.
+    pub channel: u16,
+    /// Bus load in per mille.
+    pub bus_load: u16,
+    /// Standard-id data frames.
+    pub standard_data_frames: u32,
+    /// Extended-id data frames.
+    pub extended_data_frames: u32,
+    /// Standard-id remote frames.
+    pub standard_remote_frames: u32,
+    /// Extended-id remote frames.
+    pub extended_remote_frames: u32,
+    /// Error frames.
+    pub error_frames: u32,
+    /// Overload frames.
+    pub overload_frames: u32,
+}
+
+impl ObjectBody for CanDriverStatistic {
+    const TYPES: &'static [u32] = &[4];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 60, "CAN driver statistic")?;
+        Ok(Self {
+            channel: c.u16("CAN driver statistic")?,
+            bus_load: c.u16("CAN driver statistic")?,
+            standard_data_frames: c.u32("CAN driver statistic")?,
+            extended_data_frames: c.u32("CAN driver statistic")?,
+            standard_remote_frames: c.u32("CAN driver statistic")?,
+            extended_remote_frames: c.u32("CAN driver statistic")?,
+            error_frames: c.u32("CAN driver statistic")?,
+            overload_frames: c.u32("CAN driver statistic")?,
+        })
+    }
+}
+
+/// A CAN driver error (type 31), 40 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanDriverError {
+    /// Application channel.
+    pub channel: u16,
+    /// Transmit error counter.
+    pub tx_errors: u8,
+    /// Receive error counter.
+    pub rx_errors: u8,
+    /// Driver error code.
+    pub error_code: u32,
+}
+
+impl ObjectBody for CanDriverError {
+    const TYPES: &'static [u32] = &[31];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 40, "CAN driver error")?;
+        Ok(Self {
+            channel: c.u16("CAN driver error")?,
+            tx_errors: c.u8("CAN driver error")?,
+            rx_errors: c.u8("CAN driver error")?,
+            error_code: c.u32("CAN driver error")?,
+        })
     }
 }
 
@@ -522,6 +643,12 @@ pub enum Decoded {
     CanMessage(CanMessage),
     /// Type 2.
     CanErrorFrame(CanErrorFrame),
+    /// Type 86: the CAN message layout current CANoe versions write.
+    CanMessage2(CanMessage2),
+    /// Type 4: CAN driver statistics.
+    CanDriverStatistic(CanDriverStatistic),
+    /// Type 31: CAN driver error.
+    CanDriverError(CanDriverError),
     /// Types 100 and 101.
     CanFdMessage64(CanFdMessage64),
     /// Type 65.
@@ -555,6 +682,9 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
     Ok(match t {
         1 => Decoded::CanMessage(CanMessage::decode(record)?),
         2 => Decoded::CanErrorFrame(CanErrorFrame::decode(record)?),
+        4 => Decoded::CanDriverStatistic(CanDriverStatistic::decode(record)?),
+        31 => Decoded::CanDriverError(CanDriverError::decode(record)?),
+        86 => Decoded::CanMessage2(CanMessage2::decode(record)?),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),
         71 => Decoded::EthernetFrame(EthernetFrame::decode(record)?),

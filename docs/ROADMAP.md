@@ -16,7 +16,7 @@ What is implemented, what is verified, and what is left.
 | Seek by timestamp | serialized index plus sequential fallback, progress callback |
 | Restore points | position, move, clear |
 | Metadata | reassembly of `BLWriteMetadata` blobs |
-| Typed decoding | all CAN, LIN, Ethernet/WLAN/AFDX, FlexRay and A429 types (83 of 129) |
+| Typed decoding | all CAN, LIN, Ethernet/WLAN/AFDX, FlexRay, A429, J1708 and general types (88 of 129) |
 
 ### Writing
 

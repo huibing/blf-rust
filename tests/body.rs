@@ -836,3 +836,119 @@ fn decodes_a429_and_j1708() {
         other => panic!("expected data lost end, got {other:?}"),
     }
 }
+
+/// Appends the padding the format expects for a padded object type: the record
+/// is `object_size` bytes followed by `object_size & 3` filler bytes.
+fn pad_record(mut rec: Vec<u8>) -> Vec<u8> {
+    let n = rec.len() & 3;
+    rec.extend_from_slice(&vec![0u8; n]);
+    rec
+}
+
+#[test]
+fn decodes_serial_marker_and_trigger_condition() {
+    // Type 90: two length-prefixed blobs, data then per-byte timestamps.
+    let payload = b"\x01\x02\x03";
+    let stamps = [0u8; 24];
+    let mut serial = vec![0u8; 0x40 + payload.len() + stamps.len()];
+    let serial_len = serial.len();
+    serial[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(90, 30), serial_len));
+    serial[0x24..0x28].copy_from_slice(&3u32.to_le_bytes()); // port
+    serial[0x28..0x2c].copy_from_slice(&115_200u32.to_le_bytes()); // baudrate
+    serial[0x30..0x34].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+    serial[0x34..0x38].copy_from_slice(&(stamps.len() as u32).to_le_bytes());
+    serial[0x40..0x43].copy_from_slice(payload);
+    serial[0x43..0x43 + stamps.len()].copy_from_slice(&stamps);
+
+    // Type 96: three length-prefixed strings.
+    let group = b"Group";
+    let name = b"Marker";
+    let desc = b"Description";
+    let mut marker = vec![0u8; 0x48 + group.len() + name.len() + desc.len()];
+    let marker_len = marker.len();
+    marker[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(96, 31), marker_len));
+    marker[0x20..0x24].copy_from_slice(&1u32.to_le_bytes()); // commented event type
+    marker[0x24..0x28].copy_from_slice(&0x00FF_0000u32.to_le_bytes()); // foreground
+    marker[0x2c] = 1; // relocatable
+    marker[0x30..0x34].copy_from_slice(&(group.len() as u32).to_le_bytes());
+    marker[0x34..0x38].copy_from_slice(&(name.len() as u32).to_le_bytes());
+    marker[0x38..0x3c].copy_from_slice(&(desc.len() as u32).to_le_bytes());
+    let mut at = 0x48;
+    for part in [group.as_slice(), name.as_slice(), desc.as_slice()] {
+        marker[at..at + part.len()].copy_from_slice(part);
+        at += part.len();
+    }
+
+    // Type 128: a name and a condition expression.
+    let block = b"Block";
+    let cond = b"speed > 100";
+    let mut trigger = vec![0u8; 0x2c + block.len() + cond.len()];
+    let trigger_len = trigger.len();
+    trigger[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(128, 32), trigger_len));
+    trigger[0x20..0x24].copy_from_slice(&2u32.to_le_bytes()); // state
+    trigger[0x24..0x28].copy_from_slice(&(block.len() as u32).to_le_bytes());
+    trigger[0x28..0x2c].copy_from_slice(&(cond.len() as u32).to_le_bytes());
+    trigger[0x2c..0x2c + block.len()].copy_from_slice(block);
+    trigger[0x2c + block.len()..].copy_from_slice(cond);
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    for rec in [pad_record(serial), pad_record(marker), pad_record(trigger)] {
+        w.write_record(&rec).expect("write");
+    }
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::Serial(m) => {
+            assert_eq!(m.port, 3);
+            assert_eq!(m.baudrate, 115_200);
+            assert_eq!(m.data, payload);
+            assert_eq!(m.timestamps.len(), 24);
+        }
+        other => panic!("expected serial event, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::GlobalMarker(m) => {
+            assert_eq!(m.commented_event_type, 1);
+            assert_eq!(m.foreground_color, 0x00FF_0000);
+            assert_eq!(m.is_relocatable, 1);
+            assert_eq!(m.group_name, group);
+            assert_eq!(m.marker_name, name);
+            assert_eq!(m.description, desc);
+        }
+        other => panic!("expected global marker, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::System(blf::SystemEvent::TriggerCondition(m)) => {
+            assert_eq!(m.state, 2);
+            assert_eq!(m.block_name, block);
+            assert_eq!(m.condition, cond);
+        }
+        other => panic!("expected trigger condition, got {other:?}"),
+    }
+}

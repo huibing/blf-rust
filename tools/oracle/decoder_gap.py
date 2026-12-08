@@ -105,6 +105,11 @@ STRUCT_OVERRIDES = {
     "DATA_LOST_BEGIN": "VBLDataLostBegin",
     "DATA_LOST_END": "VBLDataLostEnd",
     "WATER_MARK_EVENT": "VBLWaterMarkEvent",
+    "APP_TRIGGER": "VBLAppTrigger",
+    "SERIAL_EVENT": "VBLSerialEvent",
+    "GLOBAL_MARKER": "VBLGlobalMarker",
+    "FUNCTION_BUS": "VBLFunctionBus",
+    "TRIGGER_CONDITION": "VBLTriggerCondition",
     "CAN_ERROR_EXT": "VBLCANErrorFrameExt",
     "CAN_DRIVER_SYNC": "VBLCANDriverHwSync",
     "CAN_FD_ERROR_64": "VBLCANFDErrorFrame64",
@@ -144,6 +149,11 @@ STRUCT_OVERRIDES = {
     "FUNCTION_BUS": "VBLFunctionBus",
     "TRIGGER_CONDITION": "VBLTriggerCondition",
 }
+
+# Types the reader consumes structurally rather than as object payloads: a
+# LOG_CONTAINER is framing, so the reader never yields one as an object and no
+# decoder is needed.
+STRUCTURAL_TYPES = {10}
 
 # Grouping for the report, by constant-name prefix.
 FAMILIES = [
@@ -286,12 +296,13 @@ def main():
     cache = {}
     have = rust_types()
 
-    missing = sorted(t for t in types if t not in have)
+    missing = sorted(t for t in types if t not in have and t not in STRUCTURAL_TYPES)
     extra = sorted(t for t in have if t not in types)
 
     print("object types declared in the header : %d" % len(types))
     print("decoded by this crate               : %d" % len(have))
     print("not decoded                         : %d" % len(missing))
+    print("structural, no decoder needed       : %d" % len(STRUCTURAL_TYPES & set(types)))
     if extra:
         print("decoded but not in the header       : %s" % extra)
 

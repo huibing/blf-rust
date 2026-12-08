@@ -1075,6 +1075,12 @@ pub enum SystemEvent {
     DataLostEnd(crate::body_bus::DataLostEnd),
     /// Type 127.
     WaterMark(crate::body_bus::WaterMarkEvent),
+    /// Type 5.
+    AppTrigger(crate::body_bus::AppTrigger),
+    /// Type 124.
+    FunctionBus(crate::body_bus::FunctionBus),
+    /// Type 128.
+    TriggerCondition(crate::body_bus::TriggerCondition),
 }
 
 /// A decoded object body.
@@ -1108,8 +1114,13 @@ pub enum Decoded {
     A429(A429),
     /// Types 55 and 56.
     J1708(crate::body_bus::J1708Message),
-    /// Types 46, 51, 99, 125, 126 and 127: position, clock and queue events.
+    /// Types 5, 46, 51, 99, 124, 125, 126, 127 and 128: triggers, position,
+    /// clock and queue events.
     System(SystemEvent),
+    /// Type 90.
+    Serial(crate::body_bus::SerialEvent),
+    /// Type 96.
+    GlobalMarker(crate::body_bus::GlobalMarker),
     /// Type 4: CAN driver statistics.
     CanDriverStatistic(CanDriverStatistic),
     /// Type 31: CAN driver error.
@@ -1226,6 +1237,11 @@ pub const SUPPORTED_TYPES: &[u32] = &[
     125, // DATA_LOST_BEGIN
     126, // DATA_LOST_END
     127, // WATER_MARK_EVENT
+    5,   // APP_TRIGGER
+    90,  // SERIAL_EVENT
+    96,  // GLOBAL_MARKER
+    124, // FUNCTION_BUS
+    128, // TRIGGER_CONDITION
 ];
 
 /// Decodes a record, dispatching on `header.object_type`.
@@ -1402,6 +1418,17 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
         127 => Decoded::System(SystemEvent::WaterMark(
             crate::body_bus::WaterMarkEvent::decode(record)?,
         )),
+        5 => Decoded::System(SystemEvent::AppTrigger(
+            crate::body_bus::AppTrigger::decode(record)?,
+        )),
+        124 => Decoded::System(SystemEvent::FunctionBus(
+            crate::body_bus::FunctionBus::decode(record)?,
+        )),
+        128 => Decoded::System(SystemEvent::TriggerCondition(
+            crate::body_bus::TriggerCondition::decode(record)?,
+        )),
+        90 => Decoded::Serial(crate::body_bus::SerialEvent::decode(record)?),
+        96 => Decoded::GlobalMarker(crate::body_bus::GlobalMarker::decode(record)?),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),
         71 => Decoded::EthernetFrame(EthernetFrame::decode(record)?),

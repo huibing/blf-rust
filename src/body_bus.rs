@@ -2348,3 +2348,188 @@ pub struct WaterMarkEvent {
 body_fields!(WaterMarkEvent, &[127], 36, "water mark", {
     queue_state: u32,
 });
+
+/// A serial port event (type 90).
+///
+/// The record carries the raw bytes plus a parallel array of per-byte
+/// timestamps, both length-prefixed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SerialEvent {
+    /// Flags.
+    pub flags: u32,
+    /// Port number.
+    pub port: u32,
+    /// Baudrate in bit/s.
+    pub baudrate: u32,
+    /// The received or transmitted bytes.
+    pub data: Vec<u8>,
+    /// Timestamps, eight bytes per byte of `data`.
+    pub timestamps: Vec<u8>,
+}
+
+impl ObjectBody for SerialEvent {
+    const TYPES: &'static [u32] = &[90];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x38, "serial event")?;
+        let flags = c.u32("serial event")?;
+        let port = c.u32("serial event")?;
+        let baudrate = c.u32("serial event")?;
+        c.skip(4, "serial event")?; // reserved
+        let data_length = c.u32("serial event")? as usize;
+        let timestamp_length = c.u32("serial event")? as usize;
+        let data = payload_at(record, 0x40, data_length, "serial event")?;
+        let timestamps = payload_at(record, 0x40 + data_length, timestamp_length, "serial event")?;
+        Ok(Self {
+            flags,
+            port,
+            baudrate,
+            data,
+            timestamps,
+        })
+    }
+}
+
+/// An application trigger (type 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppTrigger {
+    /// Pre-trigger time.
+    pub pre_trigger_time: u64,
+    /// Post-trigger time.
+    pub post_trigger_time: u64,
+    /// Application channel.
+    pub channel: u16,
+    /// Flags.
+    pub flags: u16,
+    /// Application specific field.
+    pub app_specific2: u32,
+}
+
+body_fields!(AppTrigger, &[5], 56, "application trigger", {
+    pre_trigger_time: u64, post_trigger_time: u64, channel: u16, flags: u16,
+    app_specific2: u32,
+});
+
+/// A global marker (type 96).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalMarker {
+    /// Object type this marker comments on.
+    pub commented_event_type: u32,
+    /// Foreground colour.
+    pub foreground_color: u32,
+    /// Background colour.
+    pub background_color: u32,
+    /// Non-zero when the marker can be relocated.
+    pub is_relocatable: u8,
+    /// Group name.
+    pub group_name: Vec<u8>,
+    /// Marker name.
+    pub marker_name: Vec<u8>,
+    /// Description.
+    pub description: Vec<u8>,
+}
+
+impl ObjectBody for GlobalMarker {
+    const TYPES: &'static [u32] = &[96];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x3c, "global marker")?;
+        let commented_event_type = c.u32("global marker")?;
+        let foreground_color = c.u32("global marker")?;
+        let background_color = c.u32("global marker")?;
+        let is_relocatable = c.u8("global marker")?;
+        c.skip(3, "global marker")?; // alignment padding
+        let group_name_length = c.u32("global marker")? as usize;
+        let marker_name_length = c.u32("global marker")? as usize;
+        let description_length = c.u32("global marker")? as usize;
+        let group_name = payload_at(record, 0x48, group_name_length, "global marker")?;
+        let marker_name = payload_at(
+            record,
+            0x48 + group_name_length,
+            marker_name_length,
+            "global marker",
+        )?;
+        let description = payload_at(
+            record,
+            0x48 + group_name_length + marker_name_length,
+            description_length,
+            "global marker",
+        )?;
+        Ok(Self {
+            commented_event_type,
+            foreground_color,
+            background_color,
+            is_relocatable,
+            group_name,
+            marker_name,
+            description,
+        })
+    }
+}
+
+/// A function bus declaration (type 124).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionBus {
+    /// Object type of the declaration.
+    pub object_type: u32,
+    /// VE type.
+    pub ve_type: u32,
+    /// Name.
+    pub name: Vec<u8>,
+    /// Payload.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for FunctionBus {
+    const TYPES: &'static [u32] = &[124];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x2c, "function bus")?;
+        let object_type = c.u32("function bus")?;
+        let ve_type = c.u32("function bus")?;
+        let name_length = c.u32("function bus")? as usize;
+        let data_length = c.u32("function bus")? as usize;
+        let name = payload_at(record, 0x30, name_length, "function bus")?;
+        let data = payload_at(record, 0x30 + name_length, data_length, "function bus")?;
+        Ok(Self {
+            object_type,
+            ve_type,
+            name,
+            data,
+        })
+    }
+}
+
+/// A trigger condition (type 128).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TriggerCondition {
+    /// Trigger state.
+    pub state: u32,
+    /// Name of the trigger block.
+    pub block_name: Vec<u8>,
+    /// The condition expression.
+    pub condition: Vec<u8>,
+}
+
+impl ObjectBody for TriggerCondition {
+    const TYPES: &'static [u32] = &[128];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x28, "trigger condition")?;
+        let state = c.u32("trigger condition")?;
+        let name_length = c.u32("trigger condition")? as usize;
+        let condition_length = c.u32("trigger condition")? as usize;
+        let block_name = payload_at(record, 0x2c, name_length, "trigger condition")?;
+        let condition = payload_at(
+            record,
+            0x2c + name_length,
+            condition_length,
+            "trigger condition",
+        )?;
+        Ok(Self {
+            state,
+            block_name,
+            condition,
+        })
+    }
+}

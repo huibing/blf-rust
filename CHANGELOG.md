@@ -6,9 +6,10 @@ All notable changes to this crate. The format follows
 
 ## [0.1.0] — unreleased
 
-First version. Behaviour was recovered from `binlog.dll` 4.6.4.0 (x64) and
-validated against files that DLL produced, plus differential runs that drive
-the DLL as an oracle.
+First version. Correctness is established against Vector's `binlog.dll` 4.6.4.0
+(x64): files are exchanged in both directions and compared frame by frame, and
+the writer's records are compared byte for byte for all variable-length object
+types. See the verification section of the README for the method and results.
 
 ### Added
 

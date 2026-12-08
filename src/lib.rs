@@ -1,7 +1,16 @@
 //! # `blf` — Vector BLF (Binary Logging Format)
 //!
-//! A pure-Rust implementation of the file format used by Vector CANoe /
-//! CANalyzer, reverse-engineered from `binlog.dll` 4.6.4.0.
+//! A pure-Rust reader and writer for the log format used by Vector CANoe /
+//! CANalyzer. No Vector SDK and no `unsafe`; one dependency (`flate2`, pure-Rust
+//! backend).
+//!
+//! ## Verification
+//!
+//! Correctness is established against Vector's own `binlog.dll`: files are
+//! exchanged in both directions and compared frame by frame (timestamp, type,
+//! size, flags, every fixed field and every payload byte), and the writer's
+//! records are compared byte for byte for all variable-length object types.
+//! The harnesses live in `tools/oracle/`.
 //!
 //! ## Status
 //!
@@ -10,9 +19,10 @@
 //! | file header, containers, object framing, 4-byte padding | implemented |
 //! | zlib / stored containers | implemented |
 //! | statistics | implemented |
-//! | seek index (`0x73`) | parsed as opaque, not yet used for seeking |
-//! | writer | not implemented yet |
-//! | per-type body decode | not implemented yet (raw bytes are exposed) |
+//! | seek index (`0x73`) | parsed and written, used by [`BlfFile::seek_time`] |
+//! | writer | implemented, byte-identical at compression level 0 |
+//! | typed body decoding | 8 families via [`Object::decode`] |
+//! | metadata (`BLWriteMetadata` / `BLEnumMetadata`) | implemented |
 //!
 //! ## Example
 //!

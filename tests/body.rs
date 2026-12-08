@@ -746,3 +746,93 @@ fn decodes_flexray_frames() {
         other => panic!("expected FlexRay receive message, got {other:?}"),
     }
 }
+
+#[test]
+fn decodes_a429_and_j1708() {
+    // Type 113: the four word bytes come first, then the timing fields.
+    let mut a429 = vec![0u8; 0x54];
+    a429[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(113, 20), 0x54));
+    a429[0x20..0x24].copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+    a429[0x24..0x26].copy_from_slice(&1u16.to_le_bytes());
+    a429[0x26] = 1; // dir
+    a429[0x28..0x2c].copy_from_slice(&100_000u32.to_le_bytes()); // bitrate
+    a429[0x38..0x40].copy_from_slice(&500u64.to_le_bytes()); // frame gap
+    a429[0x50..0x54].copy_from_slice(&32u32.to_le_bytes()); // last bit length
+
+    // Type 55: payload length from mSize, data starts at 0x27.
+    let mut j1708 = vec![0u8; 0x27 + 255];
+    let j_len = j1708.len();
+    j1708[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(55, 21), j_len));
+    j1708[0x20..0x22].copy_from_slice(&2u16.to_le_bytes());
+    j1708[0x22] = 1;
+    j1708[0x24..0x26].copy_from_slice(&0u16.to_le_bytes());
+    j1708[0x26] = 5; // size
+    j1708[0x27..0x2c].copy_from_slice(b"J1708");
+
+    // Type 126: data-loss end, u64 field realigned to 0x28.
+    let mut lost = vec![0u8; 0x34];
+    lost[..0x20].copy_from_slice(&blf::header_bytes(ObjectSpec::new(126, 22), 0x34));
+    lost[0x20..0x24].copy_from_slice(&7u32.to_le_bytes());
+    lost[0x28..0x30].copy_from_slice(&1234u64.to_le_bytes());
+    lost[0x30..0x34].copy_from_slice(&42u32.to_le_bytes());
+
+    let mut w = BlfWriter::new(
+        Cursor::new(Vec::new()),
+        WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        },
+    )
+    .expect("writer");
+    for rec in [&a429, &j1708, &lost] {
+        w.write_record(rec).expect("write");
+    }
+    let bytes = w.finish().expect("finish").into_inner();
+
+    let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::A429(blf::A429::Message(m)) => {
+            assert_eq!(m.a429_data, [0x12, 0x34, 0x56, 0x78]);
+            assert_eq!(m.channel, 1);
+            assert_eq!(m.dir, 1);
+            assert_eq!(m.bitrate, 100_000);
+            assert_eq!(m.frame_gap, 500);
+            assert_eq!(m.bit_len_of_last_bit, 32);
+        }
+        other => panic!("expected A429 message, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::J1708(m) => {
+            assert_eq!(m.channel, 2);
+            assert_eq!(m.size, 5);
+            assert_eq!(m.data, b"J1708");
+        }
+        other => panic!("expected J1708 message, got {other:?}"),
+    }
+    match f
+        .next_object()
+        .expect("o")
+        .expect("some")
+        .decode()
+        .expect("d")
+    {
+        Decoded::System(blf::SystemEvent::DataLostEnd(m)) => {
+            assert_eq!(m.queue_identifier, 7);
+            assert_eq!(m.first_object_lost_timestamp, 1234);
+            assert_eq!(m.number_of_lost_events, 42);
+        }
+        other => panic!("expected data lost end, got {other:?}"),
+    }
+}

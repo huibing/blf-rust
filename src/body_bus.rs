@@ -1940,3 +1940,411 @@ impl ObjectBody for FlexRayReceiveMsgEx {
         })
     }
 }
+
+// ------------------------------------------------------- A429 and J1708
+
+/// An ARINC 429 word (type 113).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct A429Message {
+    /// The four raw word bytes.
+    pub a429_data: [u8; 4],
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Bus bitrate in bit/s.
+    pub bitrate: u32,
+    /// Reason for a decode error, zero when the word is valid.
+    pub err_reason: i32,
+    /// Bit position of the error.
+    pub err_position: u16,
+    /// Gap to the previous word.
+    pub frame_gap: u64,
+    /// Frame length.
+    pub frame_length: u32,
+    /// Message control word.
+    pub msg_ctrl: u16,
+    /// Cycle time in µs.
+    pub cycle_time: u32,
+    /// Error flags.
+    pub error: u32,
+    /// Bit length of the last bit.
+    pub bit_len_of_last_bit: u32,
+}
+
+impl ObjectBody for A429Message {
+    const TYPES: &'static [u32] = &[113];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x54, "A429 message")?;
+        let mut a429_data = [0u8; 4];
+        a429_data.copy_from_slice(c.bytes(4, "A429 message")?);
+        let channel = c.u16("A429 message")?;
+        let dir = c.u8("A429 message")?;
+        c.skip(1, "A429 message")?; // reserved
+        let bitrate = c.u32("A429 message")?;
+        let err_reason = c.i32("A429 message")?;
+        let err_position = c.u16("A429 message")?;
+        c.skip(6, "A429 message")?; // alignment padding
+        let frame_gap = c.u64("A429 message")?;
+        let frame_length = c.u32("A429 message")?;
+        let msg_ctrl = c.u16("A429 message")?;
+        c.skip(2, "A429 message")?; // alignment padding
+        let cycle_time = c.u32("A429 message")?;
+        let error = c.u32("A429 message")?;
+        let bit_len_of_last_bit = c.u32("A429 message")?;
+        Ok(Self {
+            a429_data,
+            channel,
+            dir,
+            bitrate,
+            err_reason,
+            err_position,
+            frame_gap,
+            frame_length,
+            msg_ctrl,
+            cycle_time,
+            error,
+            bit_len_of_last_bit,
+        })
+    }
+}
+
+/// An ARINC 429 error event (type 110).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct A429Error {
+    /// Application channel.
+    pub channel: u16,
+    /// Error type.
+    pub error_type: u16,
+    /// Source identifier.
+    pub source_identifier: u32,
+    /// Reason for the error.
+    pub err_reason: u32,
+    /// Error text, NUL padded.
+    pub error_text: Vec<u8>,
+    /// Error attributes, NUL padded.
+    pub error_attributes: Vec<u8>,
+}
+
+impl ObjectBody for A429Error {
+    const TYPES: &'static [u32] = &[110];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        const TEXT_LEN: usize = 512;
+        let mut c = after_header(record, 0x2c, "A429 error")?;
+        let channel = c.u16("A429 error")?;
+        let error_type = c.u16("A429 error")?;
+        let source_identifier = c.u32("A429 error")?;
+        let err_reason = c.u32("A429 error")?;
+        Ok(Self {
+            channel,
+            error_type,
+            source_identifier,
+            err_reason,
+            error_text: payload_at(record, 0x2c, TEXT_LEN, "A429 error")?,
+            error_attributes: payload_at(record, 0x2c + TEXT_LEN, TEXT_LEN, "A429 error")?,
+        })
+    }
+}
+
+/// ARINC 429 line status (type 111).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct A429Status {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Parity mode.
+    pub parity: u16,
+    /// Minimum gap.
+    pub min_gap: u32,
+    /// Current bitrate.
+    pub bitrate: u32,
+    /// Minimum bitrate.
+    pub min_bitrate: u32,
+    /// Maximum bitrate.
+    pub max_bitrate: u32,
+}
+
+impl ObjectBody for A429Status {
+    const TYPES: &'static [u32] = &[111];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x38, "A429 status")?;
+        let channel = c.u16("A429 status")?;
+        let dir = c.u8("A429 status")?;
+        c.skip(1, "A429 status")?; // alignment padding
+        let parity = c.u16("A429 status")?;
+        c.skip(2, "A429 status")?; // alignment padding
+        Ok(Self {
+            channel,
+            dir,
+            parity,
+            min_gap: c.u32("A429 status")?,
+            bitrate: c.u32("A429 status")?,
+            min_bitrate: c.u32("A429 status")?,
+            max_bitrate: c.u32("A429 status")?,
+        })
+    }
+}
+
+/// ARINC 429 bus statistics (type 112).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct A429BusStatistic {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Bus load in per mille.
+    pub bus_load: u32,
+    /// Words transferred.
+    pub data_total: u32,
+    /// Errors seen.
+    pub error_total: u32,
+    /// Current bitrate.
+    pub bitrate: u32,
+    /// Parity errors.
+    pub parity_errors: u16,
+    /// Bitrate errors.
+    pub bitrate_errors: u16,
+    /// Gap errors.
+    pub gap_errors: u16,
+    /// Line errors.
+    pub line_errors: u16,
+    /// Format errors.
+    pub format_errors: u16,
+    /// Duty-factor errors.
+    pub duty_factor_errors: u16,
+    /// Word-length errors.
+    pub word_len_errors: u16,
+    /// Coding errors.
+    pub coding_errors: u16,
+    /// Idle errors.
+    pub idle_errors: u16,
+    /// Level errors.
+    pub level_errors: u16,
+    /// Per-label word counts, 256 entries.
+    pub label_count: Vec<u16>,
+}
+
+impl ObjectBody for A429BusStatistic {
+    const TYPES: &'static [u32] = &[112];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x48, "A429 bus statistic")?;
+        let channel = c.u16("A429 bus statistic")?;
+        let dir = c.u8("A429 bus statistic")?;
+        c.skip(1, "A429 bus statistic")?; // alignment padding
+        let bus_load = c.u32("A429 bus statistic")?;
+        let data_total = c.u32("A429 bus statistic")?;
+        let error_total = c.u32("A429 bus statistic")?;
+        let bitrate = c.u32("A429 bus statistic")?;
+        let parity_errors = c.u16("A429 bus statistic")?;
+        let bitrate_errors = c.u16("A429 bus statistic")?;
+        let gap_errors = c.u16("A429 bus statistic")?;
+        let line_errors = c.u16("A429 bus statistic")?;
+        let format_errors = c.u16("A429 bus statistic")?;
+        let duty_factor_errors = c.u16("A429 bus statistic")?;
+        let word_len_errors = c.u16("A429 bus statistic")?;
+        let coding_errors = c.u16("A429 bus statistic")?;
+        let idle_errors = c.u16("A429 bus statistic")?;
+        let level_errors = c.u16("A429 bus statistic")?;
+        let mut label_count = Vec::with_capacity(256);
+        for _ in 0..256 {
+            label_count.push(c.u16("A429 bus statistic")?);
+        }
+        Ok(Self {
+            channel,
+            dir,
+            bus_load,
+            data_total,
+            error_total,
+            bitrate,
+            parity_errors,
+            bitrate_errors,
+            gap_errors,
+            line_errors,
+            format_errors,
+            duty_factor_errors,
+            word_len_errors,
+            coding_errors,
+            idle_errors,
+            level_errors,
+            label_count,
+        })
+    }
+}
+
+/// A J1708 message (types 55 and 56).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct J1708Message {
+    /// Application channel.
+    pub channel: u16,
+    /// Direction.
+    pub dir: u8,
+    /// Error flags.
+    pub error: u16,
+    /// Payload length.
+    pub size: u8,
+    /// Payload, up to 255 bytes.
+    pub data: Vec<u8>,
+}
+
+impl ObjectBody for J1708Message {
+    const TYPES: &'static [u32] = &[55, 56];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x27, "J1708 message")?;
+        let channel = c.u16("J1708 message")?;
+        let dir = c.u8("J1708 message")?;
+        c.skip(1, "J1708 message")?; // alignment padding
+        let error = c.u16("J1708 message")?;
+        let size = c.u8("J1708 message")?;
+        let n = (size as usize).min(255);
+        Ok(Self {
+            channel,
+            dir,
+            error,
+            size,
+            data: c.bytes(n, "J1708 message")?.to_vec(),
+        })
+    }
+}
+
+// -------------------------------------------- general and bookkeeping events
+
+/// A GPS position sample (type 46).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpsEvent {
+    /// Flags.
+    pub flags: u32,
+    /// Application channel.
+    pub channel: u16,
+    /// Latitude in degrees.
+    pub latitude: f64,
+    /// Longitude in degrees.
+    pub longitude: f64,
+    /// Altitude in metres.
+    pub altitude: f64,
+    /// Speed.
+    pub speed: f64,
+    /// Course in degrees.
+    pub course: f64,
+}
+
+impl ObjectBody for GpsEvent {
+    const TYPES: &'static [u32] = &[46];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x50, "GPS event")?;
+        let flags = c.u32("GPS event")?;
+        let channel = c.u16("GPS event")?;
+        c.skip(2, "GPS event")?; // reserved
+        Ok(Self {
+            flags,
+            channel,
+            latitude: c.f64("GPS event")?,
+            longitude: c.f64("GPS event")?,
+            altitude: c.f64("GPS event")?,
+            speed: c.f64("GPS event")?,
+            course: c.f64("GPS event")?,
+        })
+    }
+}
+
+/// A real-time clock sample (type 51).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RealtimeClock {
+    /// Clock value.
+    pub time: u64,
+    /// Offset of the logging clock.
+    pub logging_offset: u64,
+}
+
+body_fields!(RealtimeClock, &[51], 48, "realtime clock", {
+    time: u64, logging_offset: u64,
+});
+
+/// A K-Line status event (type 99).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KLineStatusEvent {
+    /// Status type.
+    pub status_type: u16,
+    /// Length of the data field.
+    pub data_len: u16,
+    /// Port.
+    pub port: u32,
+    /// The three data words.
+    pub data: [u64; 3],
+}
+
+impl ObjectBody for KLineStatusEvent {
+    const TYPES: &'static [u32] = &[99];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x48, "K-Line status")?;
+        let status_type = c.u16("K-Line status")?;
+        let data_len = c.u16("K-Line status")?;
+        let port = c.u32("K-Line status")?;
+        c.skip(4, "K-Line status")?; // reserved
+        let mut data = [0u64; 3];
+        for v in &mut data {
+            *v = c.u64("K-Line status")?;
+        }
+        Ok(Self {
+            status_type,
+            data_len,
+            port,
+            data,
+        })
+    }
+}
+
+/// The start of a data-loss interval (type 125).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataLostBegin {
+    /// Identifier of the queue that lost events.
+    pub queue_identifier: u32,
+}
+
+body_fields!(DataLostBegin, &[125], 36, "data lost begin", {
+    queue_identifier: u32,
+});
+
+/// The end of a data-loss interval (type 126).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataLostEnd {
+    /// Identifier of the queue that lost events.
+    pub queue_identifier: u32,
+    /// Timestamp of the first lost event.
+    pub first_object_lost_timestamp: u64,
+    /// Number of events that were lost.
+    pub number_of_lost_events: u32,
+}
+
+impl ObjectBody for DataLostEnd {
+    const TYPES: &'static [u32] = &[126];
+
+    fn decode(record: &[u8]) -> Result<Self> {
+        let mut c = after_header(record, 0x34, "data lost end")?;
+        let queue_identifier = c.u32("data lost end")?;
+        c.skip(4, "data lost end")?; // alignment padding
+        Ok(Self {
+            queue_identifier,
+            first_object_lost_timestamp: c.u64("data lost end")?,
+            number_of_lost_events: c.u32("data lost end")?,
+        })
+    }
+}
+
+/// A queue high-water mark (type 127).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaterMarkEvent {
+    /// State of the queue.
+    pub queue_state: u32,
+}
+
+body_fields!(WaterMarkEvent, &[127], 36, "water mark", {
+    queue_state: u32,
+});

@@ -65,10 +65,11 @@ pub mod types;
 pub mod writer;
 
 pub use body::{
-    AppText, CanDriverError, CanDriverErrorExt, CanDriverHwSync, CanDriverStatistic, CanErrorFrame,
-    CanErrorFrameExt, CanFdErrorFrame64, CanFdExtFrameData, CanFdMessage64, CanMessage,
-    CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, Ethernet, EthernetFrame,
-    EventComment, FlexRay, Lin, ObjectBody, SUPPORTED_TYPES, SystemVariable,
+    A429, AppText, CanDriverError, CanDriverErrorExt, CanDriverHwSync, CanDriverStatistic,
+    CanErrorFrame, CanErrorFrameExt, CanFdErrorFrame64, CanFdExtFrameData, CanFdMessage64,
+    CanMessage, CanMessage2, CanOverloadFrame, Decoded, EnvValue, EnvironmentVariable, Ethernet,
+    EthernetFrame, EventComment, FlexRay, Lin, ObjectBody, SUPPORTED_TYPES, SystemEvent,
+    SystemVariable,
 };
 pub use body_bus::{
     AfdxBusStatistic, AfdxErrorEvent, AfdxFrame, AfdxStatistic, AfdxStatus, EthernetErrorEx,

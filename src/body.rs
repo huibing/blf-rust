@@ -1047,6 +1047,36 @@ pub enum FlexRay {
     ReceiveMsgEx(crate::body_bus::FlexRayReceiveMsgEx),
 }
 
+/// The ARINC 429 family (types 110–113).
+#[derive(Debug, Clone, PartialEq)]
+pub enum A429 {
+    /// Type 113.
+    Message(crate::body_bus::A429Message),
+    /// Type 110.
+    Error(crate::body_bus::A429Error),
+    /// Type 111.
+    Status(crate::body_bus::A429Status),
+    /// Type 112.
+    BusStatistic(crate::body_bus::A429BusStatistic),
+}
+
+/// Position, clock and queue bookkeeping events.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SystemEvent {
+    /// Type 46.
+    Gps(crate::body_bus::GpsEvent),
+    /// Type 51.
+    RealtimeClock(crate::body_bus::RealtimeClock),
+    /// Type 99.
+    KLineStatus(crate::body_bus::KLineStatusEvent),
+    /// Type 125.
+    DataLostBegin(crate::body_bus::DataLostBegin),
+    /// Type 126.
+    DataLostEnd(crate::body_bus::DataLostEnd),
+    /// Type 127.
+    WaterMark(crate::body_bus::WaterMarkEvent),
+}
+
 /// A decoded object body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decoded {
@@ -1074,6 +1104,12 @@ pub enum Decoded {
     Ethernet(Ethernet),
     /// Types 29, 30, 40, 41, 45, 47, 48, 49, 50 and 66: the FlexRay family.
     FlexRay(FlexRay),
+    /// Types 110, 111, 112 and 113: ARINC 429.
+    A429(A429),
+    /// Types 55 and 56.
+    J1708(crate::body_bus::J1708Message),
+    /// Types 46, 51, 99, 125, 126 and 127: position, clock and queue events.
+    System(SystemEvent),
     /// Type 4: CAN driver statistics.
     CanDriverStatistic(CanDriverStatistic),
     /// Type 31: CAN driver error.
@@ -1178,6 +1214,18 @@ pub const SUPPORTED_TYPES: &[u32] = &[
     49,  // FR_STARTCYCLE
     50,  // FR_RCVMESSAGE
     66,  // FR_RCVMESSAGE_EX
+    110, // A429_ERROR
+    111, // A429_STATUS
+    112, // A429_BUS_STATISTIC
+    113, // A429_MESSAGE
+    55,  // J1708_MESSAGE
+    56,  // J1708_VIRTUAL_MSG
+    46,  // GPS_EVENT
+    51,  // REALTIMECLOCK
+    99,  // KLINE_STATUSEVENT
+    125, // DATA_LOST_BEGIN
+    126, // DATA_LOST_END
+    127, // WATER_MARK_EVENT
 ];
 
 /// Decodes a record, dispatching on `header.object_type`.
@@ -1330,6 +1378,29 @@ pub fn decode(header: &ObjectHeader, record: &[u8]) -> Result<Decoded> {
         )),
         66 => Decoded::FlexRay(FlexRay::ReceiveMsgEx(
             crate::body_bus::FlexRayReceiveMsgEx::decode(record)?,
+        )),
+        110 => Decoded::A429(A429::Error(crate::body_bus::A429Error::decode(record)?)),
+        111 => Decoded::A429(A429::Status(crate::body_bus::A429Status::decode(record)?)),
+        112 => Decoded::A429(A429::BusStatistic(
+            crate::body_bus::A429BusStatistic::decode(record)?,
+        )),
+        113 => Decoded::A429(A429::Message(crate::body_bus::A429Message::decode(record)?)),
+        55 | 56 => Decoded::J1708(crate::body_bus::J1708Message::decode(record)?),
+        46 => Decoded::System(SystemEvent::Gps(crate::body_bus::GpsEvent::decode(record)?)),
+        51 => Decoded::System(SystemEvent::RealtimeClock(
+            crate::body_bus::RealtimeClock::decode(record)?,
+        )),
+        99 => Decoded::System(SystemEvent::KLineStatus(
+            crate::body_bus::KLineStatusEvent::decode(record)?,
+        )),
+        125 => Decoded::System(SystemEvent::DataLostBegin(
+            crate::body_bus::DataLostBegin::decode(record)?,
+        )),
+        126 => Decoded::System(SystemEvent::DataLostEnd(
+            crate::body_bus::DataLostEnd::decode(record)?,
+        )),
+        127 => Decoded::System(SystemEvent::WaterMark(
+            crate::body_bus::WaterMarkEvent::decode(record)?,
         )),
         6..=9 => Decoded::EnvironmentVariable(EnvironmentVariable::decode(record)?),
         65 => Decoded::AppText(AppText::decode(record)?),

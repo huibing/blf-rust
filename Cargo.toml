@@ -6,9 +6,12 @@ rust-version = "1.85"
 description = "Pure-Rust reader/writer for Vector BLF (Binary Logging Format) files"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/huibing/blf-rust"
 keywords = ["blf", "vector", "canoe", "logging", "automotive"]
 categories = ["parser-implementations", "encoding"]
-exclude = ["tools/oracle/*.blf", "tools/oracle/types_probe/*"]
+# The oracle harnesses drive a proprietary DLL and the workflows are
+# repository-only; neither belongs in a published crate.
+exclude = ["tools/", ".github/"]
 
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

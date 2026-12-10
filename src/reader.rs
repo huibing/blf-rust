@@ -316,8 +316,7 @@ impl<R: Read + Seek> BlfFile<R> {
         }
         self.buf.drain(..drop);
         self.pos = 0;
-        let mut kept: Vec<Span> = Vec::with_capacity(self.spans.len());
-        for mut s in self.spans.drain(..) {
+        for s in &mut self.spans {
             if s.buf_start >= drop {
                 s.buf_start -= drop;
             } else {
@@ -326,9 +325,18 @@ impl<R: Read + Seek> BlfFile<R> {
                 s.payload_base += drop - s.buf_start;
                 s.buf_start = 0;
             }
-            kept.push(s);
         }
-        self.spans = kept;
+        // Spans whose payload lies entirely behind the new origin can no longer
+        // answer `container_at` / `offset_in_container`, but they would still be
+        // visited by both lookups' linear scan (`buf_start == 0` never breaks
+        // the loop). Only the last span starting at 0 still holds the cursor,
+        // and `buf_start` is non-decreasing, so that zero prefix is contiguous.
+        let keep = self
+            .spans
+            .iter()
+            .rposition(|s| s.buf_start == 0)
+            .unwrap_or(0);
+        self.spans.drain(..keep);
     }
 
     /// Container file offset for a window offset.
@@ -866,5 +874,118 @@ impl<R: Read + Seek> BlfFile<R> {
                 available: filled,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::io::Cursor;
+
+    use crate::record::{ObjectSpec, can_message};
+    use crate::writer::{BlfWriter, WriteOptions};
+
+    use super::BlfFile;
+
+    /// 400 CAN records written into 128-byte containers, so records are split
+    /// across boundaries and roughly 150 containers are produced.
+    fn many_small_containers() -> Vec<u8> {
+        let opts = WriteOptions {
+            compression: 0,
+            container_capacity: 128,
+            write_index: false,
+            ..WriteOptions::default()
+        };
+        let mut w = BlfWriter::new(Cursor::new(Vec::new()), opts).expect("writer");
+        for i in 0..400u32 {
+            let spec = ObjectSpec::new(1, 1000 * (u64::from(i) + 1));
+            let low = u8::try_from(i % 256).expect("byte");
+            let data: Vec<u8> = (0..8u8).map(|k| k.wrapping_add(low)).collect();
+            w.write_record(&can_message(spec, 1, 1, 8, 0x100 + i, &data))
+                .expect("write");
+        }
+        w.finish().expect("finish").into_inner()
+    }
+
+    /// The window must stay small and `spans` must not grow with the number of
+    /// containers: consumed spans are pruned by `compact`, otherwise both
+    /// lookups would scan a list proportional to the whole file.
+    #[test]
+    fn compaction_prunes_consumed_spans() {
+        let mut f = BlfFile::new(Cursor::new(many_small_containers())).expect("open");
+        let mut containers = BTreeSet::new();
+        let mut max_spans = 0usize;
+        let mut max_buffered = 0usize;
+        loop {
+            let container = {
+                let Some(obj) = f.next_object().expect("object") else {
+                    break;
+                };
+                obj.position().container_offset
+            };
+            containers.insert(container);
+            max_spans = max_spans.max(f.spans.len());
+            max_buffered = max_buffered.max(f.buf.len());
+        }
+        assert!(
+            containers.len() > 100,
+            "expected many containers, got {}",
+            containers.len()
+        );
+        assert!(
+            max_spans <= 8,
+            "spans grew to {} while reading {} containers",
+            max_spans,
+            containers.len()
+        );
+        assert!(max_buffered < 4096, "window grew to {max_buffered} bytes");
+    }
+
+    /// `Position` is `(container_offset, offset_in_container)`, so it must
+    /// survive every compaction that happened in between.
+    #[test]
+    fn position_round_trips_after_compaction() {
+        let mut f = BlfFile::new(Cursor::new(many_small_containers())).expect("open");
+        let mut anchor = None;
+        let mut read = 0usize;
+        while let Some(obj) = f.next_object().expect("object") {
+            if read == 7 {
+                anchor = Some((obj.position(), obj.data.to_vec()));
+            }
+            read += 1;
+        }
+        assert_eq!(read, 400);
+        let (pos, expected) = anchor.expect("anchor");
+        assert!(pos.container_offset > 0x90, "anchor in the first container");
+
+        f.seek_to_position(pos).expect("seek");
+        let obj = f.next_object().expect("object").expect("record");
+        assert_eq!(obj.data, &expected[..], "record bytes after seek");
+        assert_eq!(obj.position(), pos, "position is stable");
+    }
+
+    /// A record that straddles a container boundary still reports the position
+    /// of its *start*, which lives in the previous container.
+    #[test]
+    fn straddling_record_reports_its_start_container() {
+        let mut f = BlfFile::new(Cursor::new(many_small_containers())).expect("open");
+        let mut straddling = 0usize;
+        let mut previous_end = None;
+        while let Some(obj) = f.next_object().expect("object") {
+            let pos = obj.position();
+            if let Some((end_container, end_offset)) = previous_end {
+                if pos.container_offset != end_container {
+                    straddling += 1;
+                    // The start must be strictly behind that container's end.
+                    assert!(pos.container_offset > 0x90);
+                    assert!(end_offset > 0, "previous container was not full");
+                }
+            }
+            previous_end = Some((pos.container_offset, pos.offset_in_container));
+        }
+        assert!(
+            straddling > 10,
+            "expected straddling records, got {straddling}"
+        );
     }
 }

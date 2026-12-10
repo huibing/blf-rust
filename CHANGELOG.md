@@ -83,6 +83,14 @@ types. See the verification section of the README for the method and results.
 
 ### Fixed
 
+- `compact` rebased the container spans but never dropped the ones it had fully
+  consumed. Since `container_at` / `offset_in_container` only break out of their
+  scan on a `buf_start` greater than the query offset, the zero-`buf_start`
+  leftovers were visited on every record: the lookups degraded to O(containers
+  read so far), i.e. quadratic over a long sequential read. Consumed spans are
+  now pruned (and the list is rebased in place, without the temporary `Vec`).
+  Unit tests in `src/reader.rs` pin the list to a small constant on a file with
+  150 containers and check that `Position` still round-trips after compaction.
 - `examples/encode_types` built its hex dump with `map(format!)`, which
   `clippy::format_collect` rejects on the declared MSRV (1.85). It now appends
   to a pre-sized `String`.

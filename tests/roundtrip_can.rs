@@ -61,7 +61,7 @@ fn check(bytes: Vec<u8>) {
             continue;
         };
         let (ts, channel, flags, dlc, id, data) = frame(seen);
-        let raw_ts = u64::from_le_bytes(obj.data[0x18..0x20].try_into().unwrap());
+        let raw_ts = obj.raw_timestamp().expect("timestamp");
         assert_eq!(raw_ts, ts, "frame {seen}: timestamp");
         assert_eq!(m.channel, channel, "frame {seen}: channel");
         assert_eq!(m.flags, flags, "frame {seen}: flags");

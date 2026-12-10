@@ -49,7 +49,14 @@ types. See the verification section of the README for the method and results.
   `EnvValue::{Int,Double,String,Data}`, application text (65), Ethernet frames
   (71), system variables (72) and event comments (92). Other types decode to
   `Decoded::Raw`.
-- `Object::original_timestamp()` exposes `VBLObjectHeader2::mOriginalTimeStamp`.
+- `Object::timestamp()` — the record's timestamp normalised to nanoseconds via
+  `mObjectFlags` (bit 0 = 10 µs units), the same value `seek_time` compares
+  against. `Object::raw_timestamp()` and `Object::timestamp_flags()` expose the
+  on-disk field and the unit selector, plus the free functions
+  `object_raw_timestamp` / `object_flags` for callers holding a bare record.
+- `Object::original_timestamp()` exposes `VBLObjectHeader2::mOriginalTimeStamp`
+  (`+0x20`, 40-byte header variant only) — the timestamp the object had before a
+  rewrite, *not* the object's own time.
 - `can_fd_message64` now emits the full 144-byte structure, which is how the
   reference implementation stores these records.
 

@@ -94,6 +94,6 @@ pub use types::{
     FileStatisticsEx, HEADER_INDEX_OFFSET_FIELD, IndexEntry, MAX_RECORD_SIZE, OBJ_TYPE_INDEX,
     OBJ_TYPE_LOG_CONTAINER, OBJECT_HEADER_BASE_SIZE, OBJECT_HEADER_SIZE, OBJECT_SIGNATURE,
     ObjectHeader, PADDED_OBJECT_TYPES, Position, SystemTime, is_padded_object_type,
-    normalise_timestamp, object_timestamp, object_type_name,
+    normalise_timestamp, object_flags, object_raw_timestamp, object_timestamp, object_type_name,
 };
 pub use writer::{BlfWriter, DEFAULT_CONTAINER_CAPACITY, WriteOptions};

@@ -51,7 +51,7 @@ fn main() -> ExitCode {
                     }
                     println!(
                         "{index} {} {} {} {} {:#x} {}",
-                        u64::from_le_bytes(obj.data[0x18..0x20].try_into().unwrap_or([0u8; 8])),
+                        obj.raw_timestamp().unwrap_or(0),
                         channel,
                         flags,
                         dlc,

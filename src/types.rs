@@ -156,17 +156,35 @@ pub fn normalise_timestamp(flags: u32, timestamp: u64) -> u64 {
 
 /// Extracts the normalised timestamp from a raw object record.
 ///
-/// Returns `None` when the record is too short to contain the object header.
-/// The timestamp lives at offset `0x18` for both header versions (32- and
-/// 40-byte headers).
+/// This is the value [`crate::reader::Object::timestamp`] returns and the one
+/// `BLSeekTime` semantics compare against: [`object_raw_timestamp`] with
+/// [`object_flags`] applied. Returns `None` when the record is too short to
+/// contain the object header.
 #[must_use]
 pub fn object_timestamp(record: &[u8]) -> Option<u64> {
-    if record.len() < 0x20 {
-        return None;
-    }
-    let flags = u32::from_le_bytes(record[0x10..0x14].try_into().ok()?);
-    let ts = u64::from_le_bytes(record[0x18..0x20].try_into().ok()?);
-    Some(normalise_timestamp(flags, ts))
+    Some(normalise_timestamp(
+        object_flags(record)?,
+        object_raw_timestamp(record)?,
+    ))
+}
+
+/// Extracts the raw `VBLObjectHeader::mObjectTimeStamp` from a record.
+///
+/// The timestamp lives at offset `0x18` for both header versions (32- and
+/// 40-byte headers). It is stored in the unit selected by [`object_flags`], so
+/// prefer [`object_timestamp`] unless the on-disk value itself is wanted.
+#[must_use]
+pub fn object_raw_timestamp(record: &[u8]) -> Option<u64> {
+    Some(u64::from_le_bytes(record.get(0x18..0x20)?.try_into().ok()?))
+}
+
+/// Extracts `VBLObjectHeader::mObjectFlags` (offset `0x10`) from a record.
+///
+/// Bit 0 means the timestamp is in 10 microsecond units, bit 1 means
+/// nanoseconds; see [`normalise_timestamp`].
+#[must_use]
+pub fn object_flags(record: &[u8]) -> Option<u32> {
+    Some(u32::from_le_bytes(record.get(0x10..0x14)?.try_into().ok()?))
 }
 
 /// Windows `SYSTEMTIME`, stored verbatim by the file header.

@@ -71,8 +71,42 @@ impl Object<'_> {
         crate::body::decode(&self.header, self.data)
     }
 
-    /// The `VBLObjectHeader2::mOriginalTimeStamp`, when the record uses the
-    /// 40-byte header variant.
+    /// Normalised timestamp of this record, in nanoseconds.
+    ///
+    /// `mObjectTimeStamp` (`+0x18`) with `mObjectFlags` applied: bit 0 means
+    /// the raw field is in 10 microsecond units, bit 1 means nanoseconds. This
+    /// is the same value [`crate::object_timestamp`] returns and the one
+    /// [`BlfFile::seek_time`] compares its target against.
+    ///
+    /// Returns `None` only for a record too short to hold the field.
+    #[must_use]
+    pub fn timestamp(&self) -> Option<u64> {
+        crate::types::object_timestamp(self.data)
+    }
+
+    /// Raw `mObjectTimeStamp` (`+0x18`), in whatever unit
+    /// [`Self::timestamp_flags`] selects.
+    ///
+    /// Use [`Self::timestamp`] unless the on-disk value itself is needed.
+    #[must_use]
+    pub fn raw_timestamp(&self) -> Option<u64> {
+        crate::types::object_raw_timestamp(self.data)
+    }
+
+    /// `mObjectFlags` (`+0x10`), which selects the unit of
+    /// [`Self::raw_timestamp`]: bit 0 = 10 microsecond units, bit 1 =
+    /// nanoseconds.
+    #[must_use]
+    pub fn timestamp_flags(&self) -> Option<u32> {
+        crate::types::object_flags(self.data)
+    }
+
+    /// The `VBLObjectHeader2::mOriginalTimeStamp` (`+0x20`), when the record
+    /// uses the 40-byte header variant.
+    ///
+    /// This is the timestamp the object had before a rewrite, not the object's
+    /// own time — use [`Self::timestamp`] for that. Like the other raw field it
+    /// is returned un-normalised.
     #[must_use]
     pub fn original_timestamp(&self) -> Option<u64> {
         if self.header.header_size < 0x28 || self.data.len() < 0x28 {
@@ -962,6 +996,31 @@ mod tests {
         let obj = f.next_object().expect("object").expect("record");
         assert_eq!(obj.data, &expected[..], "record bytes after seek");
         assert_eq!(obj.position(), pos, "position is stable");
+    }
+
+    /// `timestamp` applies `mObjectFlags`; `raw_timestamp` keeps the on-disk
+    /// value, and `original_timestamp` is only the 40-byte header variant.
+    #[test]
+    fn timestamp_applies_the_object_flags() {
+        let opts = WriteOptions {
+            compression: 0,
+            ..WriteOptions::default()
+        };
+        let mut w = BlfWriter::new(Cursor::new(Vec::new()), opts).expect("writer");
+        // flags bit 0: the raw field counts 10 microsecond units.
+        let mut spec = ObjectSpec::new(1, 1234);
+        spec.flags = 1;
+        w.write_record(&can_message(spec, 1, 1, 8, 0x100, &[0u8; 8]))
+            .expect("write");
+        let bytes = w.finish().expect("finish").into_inner();
+
+        let mut f = BlfFile::new(Cursor::new(bytes)).expect("open");
+        let obj = f.next_object().expect("object").expect("record");
+        assert_eq!(obj.raw_timestamp(), Some(1234));
+        assert_eq!(obj.timestamp_flags(), Some(1));
+        assert_eq!(obj.timestamp(), Some(12_340_000));
+        assert_eq!(obj.timestamp(), crate::types::object_timestamp(obj.data));
+        assert_eq!(obj.original_timestamp(), None, "32-byte header");
     }
 
     /// A record that straddles a container boundary still reports the position
